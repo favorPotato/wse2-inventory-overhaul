@@ -4,6 +4,7 @@
 #include "core/config.hpp"
 #include "core/hook.hpp"
 #include "core/storage_adapter.hpp"
+#include "ui/list_window.hpp"
 #include "core/vm_opcodes.hpp"
 
 #include <cstring>
@@ -189,8 +190,13 @@ void InstallConfiguredFeatureHooks() {
     }
 
     // 3. Independent Phase 2 & 3 List UI Takeover (runs on BOTH vanilla96 and dynamic modes)
+    bool invOpenHooked = false;
     bool wseExecHooked = false;
+    bool unloadHooked  = false;
     if (g_config.use_list_inventory) {
+        invOpenHooked = dyn_internal::InstallInvWindowOpenHook(stats);
+        unloadHooked  = dyn_internal::InstallGameUnloadHook(stats);
+        stats.track("Phase 2/3 List UI Hooks", InstallListUiHooks());
         wseExecHooked = InstallWseOpcodeDispatchHook();
         stats.track("mbStatement::executeWSE (4008)", wseExecHooked);
     }
@@ -203,7 +209,7 @@ void InstallConfiguredFeatureHooks() {
     }
 
     // Categories 1..4: Save/Load, Troop/Inventory, mbGame, Mission, Refill/Discharge
-    dyn_internal::InstallDynamicTroopAndGameHooks(stats, false, false);
+    dyn_internal::InstallDynamicTroopAndGameHooks(stats, invOpenHooked, unloadHooked);
 
     // Category 5: Script VM Pre-Dispatch & Extended WSE Opcodes 4000..4008
     stats.track("mbStatement::execute (dynamic inv)", InstallDynamicVmExecuteHook());

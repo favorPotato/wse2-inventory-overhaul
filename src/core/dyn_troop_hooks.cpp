@@ -3,6 +3,7 @@
 #include "core/hook.hpp"
 #include "core/inv_core_logic.hpp"
 #include "core/storage_adapter.hpp"
+#include "ui/list_window.hpp"
 
 #include <algorithm>
 #include <vector>
@@ -90,6 +91,9 @@ void HookUnloadGame(MbGame* game) {
     dyn_internal::ResetTransientSessionState();
     if (g_config.use_dynamic_inventory) {
         ClearAllTroopInventories();
+    }
+    if (g_config.use_list_inventory) {
+        OnListGameUnloaded();
     }
     if (g_origUnloadGame) {
         g_origUnloadGame(game);
@@ -741,10 +745,17 @@ void HookInventoryWindowOpen(MbInventoryWindow* win) {
         }
     }
 
+    if (g_config.use_list_inventory) {
+        OnListWindowBeforeOpen(win);
+    }
+
     if (g_origInvWindowOpen) {
         g_origInvWindowOpen(win);
     }
 
+    if (g_config.use_list_inventory) {
+        OnListWindowAfterOpen(win);
+    }
 }
 
 void HookTroopRefillItems(MbTroop* troop, bool skipFirearms) {
