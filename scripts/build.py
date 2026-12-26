@@ -43,6 +43,8 @@ SOURCES: list[str] = [
     "src/ui/trade_ledger.cpp",
     "src/ui/compare_logic.cpp",
     "src/ui/session_model.cpp",
+    "src/ui/rgl_utils.cpp",
+    "src/ui/atlas_dx9.cpp",
 ]
 
 EXPECTED_EXPORTS: list[tuple[int, str | None]] = sorted(
