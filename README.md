@@ -1,3 +1,127 @@
+# WSE2 Inventory Overhaul
+
+`XINPUT1_3.dll` proxy plugin for **Mount & Blade: Warband — Warband Script Enhancer 2 (WSE2)**.
+
+Adds a Bannerlord-style 3-column list inventory UI, single-card equipment comparison tooltips, per-save item locking, full session rollback, and optional dynamic stacked inventory storage with VM opcodes `4000..4008`.
+
+## Compatibility
+
+- **Supported**: `mb_warband_wse2_x64.exe` (WSE2 x64 **`v1.1.5.8`**).
+- **Unsupported**: 32-bit WSE2, vanilla Warband executables, and other WSE2 versions.
+- **Safe fallback**: On startup, the plugin verifies the host executable identity; on any mismatch, it skips all engine hooks and acts strictly as a transparent `XINPUT1_3.dll` pass-through.
+- **Defaults & coexistence**: All feature switches and `enable_log` default to `0` (creating no log file unless enabled). System `XINPUT1_3.dll` exports—including controller and Steam Input extensions—are forwarded in full, and the plugin coexists with `dinput8.dll` and `d3d9.dll` plugins.
+
+## Key Features
+
+- **3-column list inventory UI**: Full-screen Bannerlord-style layout with embedded icon and parchment/walnut textures that adapts to live resolution and aspect-ratio changes.
+- **Filtering, search & sorting**: 5 category tabs (`All`, `Weapons`, `Armor`, `Mounts`, `Misc`) with item counts, real-time multilingual search (`Ctrl+V` paste and clear button), and 5-column ascending/descending sorting (`Type`, `Item`, `Qty`, `Price`, `Weight`).
+- **Grouping, quality borders & item locking**: 7-tier modifier border colors, visual stacking of identical items, a bottom docking area for items transferred during the current session, and per-save item locking that pins locked items to the top and excludes them from bulk transfers.
+- **Equipment comparison & character panel**: Single-card comparison tooltip against equipped armor, mount, or matching weapon subclass (click an equipped weapon slot to pin a comparison target), 9-slot paperdoll, 4-direction rotatable 3D character preview, and a 10-stat summary panel.
+- **Companion switching & transactional rollback**: Switch party companions outside battle (`Q` / `E`, header arrows, or dropdown; battle access disables companion switching and locks the mount slot). `Cancel` and `Reset` restore inventory, equipment, and merchant prices completely; `Done` locks out unaffordable trades and prompts confirmation before discarding items or selling when a merchant lacks gold.
+- **Optional engine extensions**: Dynamic stacked inventory storage, per-unit consumable stacking, horse stashing in chests, party inventory speed-penalty bypass, and VM opcodes `4000..4008`.
+- **11 languages**: Built-in localization for all 11 official WSE2 languages (`cns`, `cnt`, `cz`, `de`, `en`, `es`, `fr`, `hu`, `pl`, `ru`, `tr`).
+
+## Save Files
+
+- **`use_dynamic_inventory = 0` (default; list UI and independent switches only)**: Does not modify `.sav` files. Savegames remain fully interchangeable with vanilla Warband before installation and after uninstallation. Item locks are stored separately in plain-text `<save>.sav.locks` files next to each save, synced on save, load, and in-game deletion, and removed automatically when empty.
+- **`use_dynamic_inventory = 1` (dynamic inventory, with or without `stack_consumables_by_unit = 1`)**: **Breaks vanilla `.sav` compatibility.** Existing vanilla saves migrate automatically on load, and toggling `stack_consumables_by_unit` between `0` and `1` converts consumable stacks losslessly in both directions. Once saved, however, those `.sav` files require `use_dynamic_inventory = 1` to load and cannot be opened in vanilla Warband or with `use_dynamic_inventory = 0`. Back up your saves before enabling this mode.
+
+## Manual Installation, Updating & Uninstallation
+
+### Install
+
+1. If `<game_dir>/XINPUT1_3.dll` already exists from another third-party proxy, back it up. Only one `XINPUT1_3.dll` can reside in `<game_dir>/`.
+2. Copy `XINPUT1_3.dll`, `wse2_inv.ini`, and `languages/<lang>/inv_overhaul.csv` (all 11 language folders) into `<game_dir>/` (the directory containing `mb_warband_wse2_x64.exe`).
+3. Edit `<game_dir>/wse2_inv.ini` to enable desired switches under `[global]` or `[module:<ModDir>]`. All switches ship as `0`.
+
+### Update
+
+Overwrite `<game_dir>/XINPUT1_3.dll` and `<game_dir>/languages/<lang>/inv_overhaul.csv`, preserving your existing `<game_dir>/wse2_inv.ini` and save-folder `.sav.locks` files.
+
+### Uninstall
+
+Remove `<game_dir>/XINPUT1_3.dll` (restore any backed-up DLL), `<game_dir>/wse2_inv.ini`, `<game_dir>/languages/<lang>/inv_overhaul.csv`, and `<game_dir>/wse2_inv.log` (if `enable_log = 1` was enabled). Sibling `.sav.locks` files in save folders are harmless and may be kept or deleted. See [Save Files](#save-files) regarding saves written under `use_dynamic_inventory = 1`.
+
+## Configuration
+
+### Precedence (lowest to highest)
+
+1. `<Module>/module.ini` — module-provided defaults
+2. `<game_dir>/wse2_inv.ini` `[global]` — global overrides
+3. `<game_dir>/wse2_inv.ini` `[module:<ModDir>]` — per-module directory overrides (case-insensitive match against the module directory name)
+
+### Coupling Rules
+
+- `use_dynamic_inventory = 1` forces `use_list_inventory = 1`.
+- `use_dynamic_inventory = 0` forces `stack_consumables_by_unit = 0`.
+
+### Switches
+
+For exact mod contracts, VM opcodes, and callbacks, see [docs/modding-api.md](docs/modding-api.md).
+
+| Key | Default | Effect |
+| --- | --- | --- |
+| `enable_log` | `0` | Writes `<game_dir>/wse2_inv.log` when `1`; creates no log file when `0`. |
+| `use_list_inventory` | `0` | Enables the 3-column list inventory UI and VM opcode `4008`. |
+| `use_dynamic_inventory` | `0` | Enables dynamic stacked inventory storage, variable-length `.sav` format, and VM opcodes `4000..4007`. |
+| `stack_consumables_by_unit` | `0` | Stacks consumable items by individual unit (requires `use_dynamic_inventory = 1`). |
+| `can_stash_horses` | `0` | Allows stashing and retrieving horses in chest containers. |
+| `disable_inventory_speed_penalty` | `0` | Bypasses vanilla inventory goods-weight and spare-horse map speed penalties across all parties. |
+
+### Example `wse2_inv.ini`
+
+```ini
+[global]
+enable_log = 0
+use_list_inventory = 0
+use_dynamic_inventory = 0
+stack_consumables_by_unit = 0
+can_stash_horses = 0
+disable_inventory_speed_penalty = 0
+
+[module:MyMod]
+use_list_inventory = 1
+use_dynamic_inventory = 1
+stack_consumables_by_unit = 0
+can_stash_horses = 1
+disable_inventory_speed_penalty = 0
+```
+
+## Controls & Shortcuts
+
+- **Click stack row (`qty > 1`)**: Toggle the inline batch drawer (`-`, slider, `+`, numeric input, confirm). Hovering the drawer adjusts quantity via Mouse Wheel (`±1`) or `Shift + Wheel` (`±10`); press `Enter` to confirm when no search box is focused.
+- **Row `<` / `>` button**: Transfer `1` item (or modified amount when holding `Alt` / `Shift` / `Ctrl`).
+- **`Alt` / `Shift` / `Ctrl` + Left-Click** (on row, `<` / `>` arrow, or cross-pane drop): Transfer `1` / `10` / entire stack. Dragging a stack across panes without modifiers opens the batch drawer; dragging a single item transfers `1` immediately.
+- **Right-Click or Drag-and-Drop**: Right-click an inventory row to equip, or right-click an equipment slot to unequip to the right pane. Drag items onto the center paperdoll to equip, drag equipped items to either pane to unequip, or drag directly between equipped weapon slots to swap order.
+- **Cancel active drag**: Press Right-Click or `Esc` mid-drag.
+- **Weapon comparison target**: Left-click an equipped weapon slot to pin or unpin it as the tooltip comparison target.
+- **Lock item**: Click the right-pane row lock circle to toggle locking. Bulk `>>` / `<<` transfers skip locked items.
+- **Companion switch**: Press `Q` / `E` (outside battle when no text box is focused), click the `<` / `>` header arrows, or open the center character dropdown.
+- **`Esc` unwind order**: Unfocus active text/numeric input -> cancel active drag -> close batch drawer -> close companion dropdown -> trigger `Cancel` (roll back all uncommitted changes and exit).
+- **`?` button (top-right)**: Hover for in-game shortcuts and battle rules.
+
+## Building & Verification
+
+Requires `Python >= 3.10` and [`uv`](https://docs.astral.sh/uv/) (inline script dependencies install automatically; a system `zig` on `PATH` is used when available).
+
+```bash
+# Build build/XINPUT1_3.dll (regenerates atlas headers as needed)
+uv run scripts/build.py
+
+# Run host C++20 unit tests and 11-language CSV parity checks
+uv run tests/run.py
+
+# Also verify PE identity and binary prologues against a matching local WSE2 executable
+uv run tests/run.py --exe <path/to/mb_warband_wse2_x64.exe>
+```
+
+## Documentation
+
+- [`CHANGELOG.md`](CHANGELOG.md) — Release history.
+- [`docs/modding-api.md`](docs/modding-api.md) — Feature switches, dynamic slot invariants, VM opcodes `4000..4008`, callbacks, and `.sav` V1 / `.sav.locks` specifications.
+- [`docs/architecture.md`](docs/architecture.md) — Internal module boundaries, dual-track storage adapter, hook surface, DX9 atlas pipeline, porting workflow, and upstream WSE2 integration map.
+- [`docs/abi/`](docs/abi/) — Empirically verified WSE2 binary ABI references by version.
+
 ## License
 
 This project is licensed under the [MIT License](LICENSE).

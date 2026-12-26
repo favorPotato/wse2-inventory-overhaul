@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes to WSE2 Inventory Overhaul are documented in this file.
+
+## [Unreleased]
+
+### Added
+
+- `XINPUT1_3.dll` proxy plugin for WSE2 x64 `v1.1.5.8` forwarding all 11 system XInput exports (`@2`–`@8` and `@100`–`@103 NONAME`), PE64 target verification with transparent pass-through fallback, chainable x64 trampoline hooks, buffered opt-in logging (`enable_log = 0` by default), and 3-tier INI configuration (`<Module>/module.ini` < `wse2_inv.ini [global]` < `[module:<ModDir>]`) with 5 opt-in switches (`use_list_inventory`, `use_dynamic_inventory`, `stack_consumables_by_unit`, `can_stash_horses`, `disable_inventory_speed_penalty`).
+- Full-screen 3-column Bannerlord-style list inventory UI (`IInventoryStorageAdapter` dual-track architecture) with embedded vector icon and procedural medieval skin DX9 atlases, live resolution and aspect-ratio rebuild, 5 category tabs with item counts, multilingual real-time search (`Ctrl+V` paste and clear), 5-column sorting, 7-tier modifier borders, 64-bit visual item grouping, bottom docking for items transferred during the current session, inline batch-transfer drawer (slider, numeric input, and scroll-wheel adjustment), drag-and-drop and right-click equipment management (including weapon-slot reordering), 9-slot paperdoll with rotatable 3D character preview and 10-stat summary panel, non-battle companion switching (`Q` / `E`, header arrows, dropdown, and `cf_wse_can_switch_inventory_troop`), battle baggage chest restrictions, LIFO trade ledger with `Cancel` / `Reset` rollback (`mbSlots::set` price-slot undo), unaffordable-trade `Done` lock and discard/merchant-gold confirmation dialogs, layered `Esc` unwind, windowed-mode `Alt`-freeze suppression, and hover `?` shortcuts popover.
+- Single-card item comparison tooltip with automatic armor, mount, and weapon-subclass delta comparison, click-to-retarget equipped weapon comparison, and active character requirement checks.
+- Per-savegame item locking persisted in sibling `<save>.sav.locks` files synced across WSE2 save, load, unload, and in-game deletion without modifying vanilla `.sav` bytes.
+- Optional dynamic stacked troop inventory side-table, variable-length V1 `.sav` format with automatic legacy 96-slot migration, optional per-unit `itp_consumable` stacking with lossless bidirectional conversion, WSE2 VM opcodes `4000..4008`, and `wse_inventory_status_bar_refresh` callback.
+- Localization across all 11 official WSE2 locales (`cns`, `cnt`, `cz`, `de`, `en`, `es`, `fr`, `hu`, `pl`, `ru`, `tr`) in standalone `languages/<lang>/inv_overhaul.csv` files without modifying vanilla `ui.csv`.
+- `VERSION`-driven `VS_VERSION_INFO` resources, Zig PE64 cross-compilation and binary verification (`scripts/build.py`), host C++20 unit test suites with ASan/UBSan and 11-locale CSV parity checks (`tests/run.py`), WSE2 prologue verification (`tests/verify_prologues.py`), and project documentation (`README.md`, `docs/modding-api.md`, `docs/architecture.md`, `docs/abi/wse2-1.1.5.8.md`, `AGENTS.md`).
