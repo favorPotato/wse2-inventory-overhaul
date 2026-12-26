@@ -4,6 +4,7 @@
 #include "core/config.hpp"
 #include "core/hook.hpp"
 #include "core/storage_adapter.hpp"
+#include "core/vm_opcodes.hpp"
 
 #include <cstring>
 #include <memory>
@@ -187,6 +188,13 @@ void InstallConfiguredFeatureHooks() {
         dyn_internal::InstallDynamicCalcSpeedMidHook(stats);
     }
 
+    // 3. Independent Phase 2 & 3 List UI Takeover (runs on BOTH vanilla96 and dynamic modes)
+    bool wseExecHooked = false;
+    if (g_config.use_list_inventory) {
+        wseExecHooked = InstallWseOpcodeDispatchHook();
+        stats.track("mbStatement::executeWSE (4008)", wseExecHooked);
+    }
+
     // 4. Strictly gated: when use_dynamic_inventory == 0, install ZERO dynamic storage/save/VM hooks.
     if (!g_config.use_dynamic_inventory) {
         LogInfo("use_dynamic_inventory=0: bypassing all 34 dynamic storage/save/VM hooks (100%% vanilla m_items[96] & .sav). "
@@ -196,6 +204,12 @@ void InstallConfiguredFeatureHooks() {
 
     // Categories 1..4: Save/Load, Troop/Inventory, mbGame, Mission, Refill/Discharge
     dyn_internal::InstallDynamicTroopAndGameHooks(stats, false, false);
+
+    // Category 5: Script VM Pre-Dispatch & Extended WSE Opcodes 4000..4008
+    stats.track("mbStatement::execute (dynamic inv)", InstallDynamicVmExecuteHook());
+    if (!wseExecHooked) {
+        stats.track("mbStatement::executeWSE (4000..4008)", InstallWseOpcodeDispatchHook());
+    }
 
     LogInfo("Dynamic inventory hooks installed: %d OK, %d FAILED", stats.ok, stats.fail);
 }
