@@ -6,12 +6,13 @@
 #     "pefile",
 # ]
 # ///
-"""Build and run host C++20 unit tests plus optional WSE2 prologue verification."""
+"""Build and run host C++20 unit tests, CSV parity checks, plus optional WSE2 prologue verification."""
 
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,22 @@ TEST_SUITES: list[tuple[str, list[str]]] = [
         ],
     ),
 ]
+
+EXPECTED_LANGUAGES: tuple[str, ...] = (
+    "cns",
+    "cnt",
+    "cz",
+    "de",
+    "en",
+    "es",
+    "fr",
+    "hu",
+    "pl",
+    "ru",
+    "tr",
+)
+
+FORMAT_TOKEN_RE = re.compile(r"%(?:[0-9.]*[dfs])")
 
 
 def detect_host_cxx() -> list[str]:
@@ -80,9 +97,110 @@ def run_suite(
     subprocess.run([str(bin_path)], check=True)
 
 
+def verify_csv_parity(root_dir: Path) -> int:
+    lang_root = root_dir / "languages"
+    if not lang_root.is_dir():
+        print(f"[csv] ERROR: languages directory missing: {lang_root}", file=sys.stderr)
+        return 1
+
+    actual_langs = sorted(p.name for p in lang_root.iterdir() if p.is_dir())
+    if tuple(actual_langs) != EXPECTED_LANGUAGES:
+        print(
+            f"[csv] ERROR: language set mismatch: got {actual_langs}, expected {list(EXPECTED_LANGUAGES)}",
+            file=sys.stderr,
+        )
+        return 1
+
+    parsed: dict[str, list[tuple[str, str]]] = {}
+    errors: list[str] = []
+
+    for lang in EXPECTED_LANGUAGES:
+        csv_path = lang_root / lang / "inv_overhaul.csv"
+        if not csv_path.is_file():
+            errors.append(f"{lang}: missing inv_overhaul.csv")
+            continue
+
+        raw = csv_path.read_bytes()
+        if raw.startswith(b"\xef\xbb\xbf"):
+            errors.append(f"{lang}: unexpected UTF-8 BOM")
+
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            errors.append(f"{lang}: invalid UTF-8 ({exc})")
+            continue
+
+        # Check CRLF line endings strictly (no bare LF or bare CR)
+        stripped_crlf = text.replace("\r\n", "")
+        if "\n" in stripped_crlf or "\r" in stripped_crlf:
+            errors.append(f"{lang}: non-CRLF line ending detected")
+
+        lines = text.split("\r\n")
+        if lines and lines[-1] == "":
+            lines.pop()
+
+        entries: list[tuple[str, str]] = []
+        seen_keys: set[str] = set()
+        for idx, line in enumerate(lines, start=1):
+            if not line:
+                errors.append(f"{lang}:{idx}: empty line")
+                continue
+            if "|" not in line:
+                errors.append(f"{lang}:{idx}: missing '|' separator")
+                continue
+            key, val = line.split("|", 1)
+            if not key or key != key.strip():
+                errors.append(f"{lang}:{idx}: invalid key '{key}'")
+                continue
+            if key in seen_keys:
+                errors.append(f"{lang}:{idx}: duplicate key '{key}'")
+                continue
+            seen_keys.add(key)
+            entries.append((key, val))
+
+        parsed[lang] = entries
+
+    if "en" in parsed:
+        en_entries = parsed["en"]
+        en_keys = [k for k, _ in en_entries]
+        en_tokens = {k: FORMAT_TOKEN_RE.findall(v) for k, v in en_entries}
+
+        for lang in EXPECTED_LANGUAGES:
+            if lang == "en" or lang not in parsed:
+                continue
+            lang_entries = parsed[lang]
+            lang_keys = [k for k, _ in lang_entries]
+            if lang_keys != en_keys:
+                missing = sorted(set(en_keys) - set(lang_keys))
+                extra = sorted(set(lang_keys) - set(en_keys))
+                if missing or extra:
+                    errors.append(f"{lang}: key set mismatch (missing={missing}, extra={extra})")
+                else:
+                    errors.append(f"{lang}: key order mismatch vs en")
+                continue
+
+            for key, val in lang_entries:
+                toks = FORMAT_TOKEN_RE.findall(val)
+                if toks != en_tokens[key]:
+                    errors.append(
+                        f"{lang}:{key}: format tokens {toks} != en {en_tokens[key]}"
+                    )
+
+    if errors:
+        for err in errors:
+            print(f"[csv] FAIL: {err}", file=sys.stderr)
+        return 1
+
+    print(
+        f"[csv] {len(EXPECTED_LANGUAGES)}/{len(EXPECTED_LANGUAGES)} languages "
+        f"({len(parsed['en'])} keys each, UTF-8 no BOM, CRLF, format-token parity) — PASS"
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Run host C++20 unit tests and optional WSE2 prologue verification."
+        description="Run host C++20 unit tests, CSV parity checks, and optional WSE2 prologue verification."
     )
     parser.add_argument(
         "--exe",
@@ -102,6 +220,10 @@ def main(argv: list[str] | None = None) -> int:
 
     for name, rel_sources in TEST_SUITES:
         run_suite(cxx, out_dir, name, rel_sources, sanitize=args.sanitize)
+
+    csv_rc = verify_csv_parity(ROOT_DIR)
+    if csv_rc != 0:
+        return csv_rc
 
     exe_raw = args.exe or os.environ.get("WSE2_EXE")
     if exe_raw:

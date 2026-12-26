@@ -1,0 +1,49 @@
+ui_inv_cat_all|Wszystko
+ui_inv_cat_weapons|Broń
+ui_inv_cat_armor|Pancerz
+ui_inv_cat_mounts|Konie
+ui_inv_cat_misc|Inne
+ui_inv_sort_type|Typ
+ui_inv_sort_price|Cena
+ui_inv_sort_quantity|Ilość
+ui_inv_sort_weight|Ciężar
+ui_inv_sort_name|Nazwa
+ui_inv_col_item|Przedmiot
+ui_inv_col_qty|Szt.
+ui_inv_col_price|Cena
+ui_inv_col_weight|Ciężar
+ui_inv_capacity_value|Pojemność: %d / %d
+ui_inv_inv_capacity_value|Pojemność ekwipunku: %d / %d
+ui_inv_capacity_skill_hint|Zwiększana przez umiejętność: %s
+ui_inv_chest_capacity_value|Pojemność skrzyni: %d / %d
+ui_inv_full|PEŁNA
+ui_inv_buy|Kup
+ui_inv_store|Schowaj
+ui_inv_lock|Zablokuj
+ui_inv_buy_all|Kup wszystko
+ui_inv_take_all|Weź wszystko
+ui_inv_sell_unlocked|Sprzedaj niezablokowane
+ui_inv_store_unlocked|Schowaj niezablokowane
+ui_inv_discard_unlocked|Wyrzuć niezablokowane
+ui_inv_search|Szukaj
+ui_inv_no_match|Brak wyników dla "%s"
+ui_inv_no_items|Brak przedmiotów
+ui_inv_total_weight|Łączny ciężar: %.1f
+ui_inv_comparing|Porównanie: %s
+ui_inv_click_weapon_compare|Kliknij założoną broń, aby porównać
+ui_inv_help_shortcuts|Skróty
+ui_inv_help_click_stack|Kliknij stos - Dostosuj ilość
+ui_inv_help_alt_click|Alt + LPM - Przenieś 1
+ui_inv_help_shift_click|Shift + LPM - Przenieś 10
+ui_inv_help_ctrl_click|Ctrl + LPM - Przenieś cały stos
+ui_inv_help_equip|PPM / Przeciągnij sprzęt - Załóż lub zdejmij
+ui_inv_help_click_weapon|Kliknij założoną broń - Zmień cel porównania
+ui_inv_help_switch_comp|Q / E - Zmień towarzysza
+ui_inv_help_battle_rules|Zasady bitwy
+ui_inv_help_battle_lock|Podczas bitwy nie można zmienić towarzysza ani konia
+ui_inv_help_battle_revert|Zmiany w bagażu bitewnym działają tylko w tej bitwie i po niej są cofane
+ui_inv_mod_restricted|Ograniczenie moda
+ui_inv_level_value|Poziom %d
+ui_inv_stat_ammo|Amunicja
+ui_inv_stat_shot_speed|Prędkość pocisku
+ui_inv_locked_unlock_tip|Zablokowane (kliknij, aby odblokować)

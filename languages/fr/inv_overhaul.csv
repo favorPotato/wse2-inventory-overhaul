@@ -1,0 +1,49 @@
+ui_inv_cat_all|Tout
+ui_inv_cat_weapons|Armes
+ui_inv_cat_armor|Armures
+ui_inv_cat_mounts|Montures
+ui_inv_cat_misc|Divers
+ui_inv_sort_type|Type
+ui_inv_sort_price|Prix
+ui_inv_sort_quantity|Quantité
+ui_inv_sort_weight|Poids
+ui_inv_sort_name|Nom
+ui_inv_col_item|Objet
+ui_inv_col_qty|Qté
+ui_inv_col_price|Prix
+ui_inv_col_weight|Poids
+ui_inv_capacity_value|Capacité : %d / %d
+ui_inv_inv_capacity_value|Capacité d'inventaire : %d / %d
+ui_inv_capacity_skill_hint|Augmentée par la compétence « %s »
+ui_inv_chest_capacity_value|Capacité du coffre : %d / %d
+ui_inv_full|COMPLET
+ui_inv_buy|Acheter
+ui_inv_store|Ranger
+ui_inv_lock|Verrouiller
+ui_inv_buy_all|Tout acheter
+ui_inv_take_all|Tout prendre
+ui_inv_sell_unlocked|Vendre les non verrouillés
+ui_inv_store_unlocked|Ranger les non verrouillés
+ui_inv_discard_unlocked|Jeter les non verrouillés
+ui_inv_search|Rechercher
+ui_inv_no_match|Aucun résultat pour « %s »
+ui_inv_no_items|Aucun objet
+ui_inv_total_weight|Poids total : %.1f
+ui_inv_comparing|Comparaison : %s
+ui_inv_click_weapon_compare|Cliquez sur une arme équipée pour comparer
+ui_inv_help_shortcuts|Raccourcis
+ui_inv_help_click_stack|Clic sur une pile - Ajuster la quantité
+ui_inv_help_alt_click|Alt + Clic - Transférer 1
+ui_inv_help_shift_click|Maj + Clic - Transférer 10
+ui_inv_help_ctrl_click|Ctrl + Clic - Transférer la pile
+ui_inv_help_equip|Clic droit / Glisser - Équiper ou déséquiper
+ui_inv_help_click_weapon|Clic sur une arme équipée - Changer la cible de comparaison
+ui_inv_help_switch_comp|Q / E - Changer de compagnon
+ui_inv_help_battle_rules|Règles de bataille
+ui_inv_help_battle_lock|Impossible de changer de compagnon ou de monture pendant la bataille
+ui_inv_help_battle_revert|Les changements de bagages ne s'appliquent qu'à cette bataille et sont annulés ensuite
+ui_inv_mod_restricted|Restreint par le mod
+ui_inv_level_value|Niveau %d
+ui_inv_stat_ammo|Munitions
+ui_inv_stat_shot_speed|Vitesse de tir
+ui_inv_locked_unlock_tip|Verrouillé (cliquer pour déverrouiller)

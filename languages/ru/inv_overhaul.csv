@@ -1,0 +1,49 @@
+ui_inv_cat_all|Все
+ui_inv_cat_weapons|Оружие
+ui_inv_cat_armor|Броня
+ui_inv_cat_mounts|Лошади
+ui_inv_cat_misc|Разное
+ui_inv_sort_type|Тип
+ui_inv_sort_price|Цена
+ui_inv_sort_quantity|Количество
+ui_inv_sort_weight|Вес
+ui_inv_sort_name|Название
+ui_inv_col_item|Предмет
+ui_inv_col_qty|Шт.
+ui_inv_col_price|Цена
+ui_inv_col_weight|Вес
+ui_inv_capacity_value|Вместимость: %d / %d
+ui_inv_inv_capacity_value|Вместимость инвентаря: %d / %d
+ui_inv_capacity_skill_hint|Увеличивается навыком "%s"
+ui_inv_chest_capacity_value|Вместимость сундука: %d / %d
+ui_inv_full|ПОЛОН
+ui_inv_buy|Купить
+ui_inv_store|Сложить
+ui_inv_lock|Закрепить
+ui_inv_buy_all|Купить всё
+ui_inv_take_all|Взять всё
+ui_inv_sell_unlocked|Продать незакреплённые
+ui_inv_store_unlocked|Сложить незакреплённые
+ui_inv_discard_unlocked|Выбросить незакреплённые
+ui_inv_search|Поиск
+ui_inv_no_match|Не найдено: "%s"
+ui_inv_no_items|Нет предметов
+ui_inv_total_weight|Общий вес: %.1f
+ui_inv_comparing|Сравнение: %s
+ui_inv_click_weapon_compare|Нажмите на экипированное оружие для сравнения
+ui_inv_help_shortcuts|Быстрые действия
+ui_inv_help_click_stack|ЛКМ по стопке - Изменить количество
+ui_inv_help_alt_click|Alt + ЛКМ - Переместить 1 шт.
+ui_inv_help_shift_click|Shift + ЛКМ - Переместить 10 шт.
+ui_inv_help_ctrl_click|Ctrl + ЛКМ - Переместить стопку
+ui_inv_help_equip|ПКМ / Перетаскивание - Надеть или снять
+ui_inv_help_click_weapon|ЛКМ по экипированному оружию - Сменить цель сравнения
+ui_inv_help_switch_comp|Q / E - Сменить спутника
+ui_inv_help_battle_rules|Правила боя
+ui_inv_help_battle_lock|В бою нельзя менять спутника или лошадь
+ui_inv_help_battle_revert|Изменения в обозе действуют только в этом бою и отменяются после него
+ui_inv_mod_restricted|Ограничено модом
+ui_inv_level_value|Ур. %d
+ui_inv_stat_ammo|Боеприпасы
+ui_inv_stat_shot_speed|Скорость полёта
+ui_inv_locked_unlock_tip|Закреплено (нажмите, чтобы открепить)

@@ -1,0 +1,49 @@
+ui_inv_cat_all|Vše
+ui_inv_cat_weapons|Zbraně
+ui_inv_cat_armor|Zbroj
+ui_inv_cat_mounts|Koně
+ui_inv_cat_misc|Ostatní
+ui_inv_sort_type|Typ
+ui_inv_sort_price|Cena
+ui_inv_sort_quantity|Množství
+ui_inv_sort_weight|Hmotnost
+ui_inv_sort_name|Název
+ui_inv_col_item|Předmět
+ui_inv_col_qty|Ks
+ui_inv_col_price|Cena
+ui_inv_col_weight|Váha
+ui_inv_capacity_value|Kapacita: %d / %d
+ui_inv_inv_capacity_value|Kapacita inventáře: %d / %d
+ui_inv_capacity_skill_hint|Zvyšována schopností: %s
+ui_inv_chest_capacity_value|Kapacita truhly: %d / %d
+ui_inv_full|PLNO
+ui_inv_buy|Koupit
+ui_inv_store|Uložit
+ui_inv_lock|Zamknout
+ui_inv_buy_all|Koupit vše
+ui_inv_take_all|Vzít vše
+ui_inv_sell_unlocked|Prodat nezamčené
+ui_inv_store_unlocked|Uložit nezamčené
+ui_inv_discard_unlocked|Odhodit nezamčené
+ui_inv_search|Hledat
+ui_inv_no_match|Žádný předmět neodpovídá "%s"
+ui_inv_no_items|Žádné předměty
+ui_inv_total_weight|Celková hmotnost: %.1f
+ui_inv_comparing|Porovnání: %s
+ui_inv_click_weapon_compare|Klikněte na vybavenou zbraň pro porovnání
+ui_inv_help_shortcuts|Zkratky
+ui_inv_help_click_stack|Klik na hromádku - Upravit množství
+ui_inv_help_alt_click|Alt + klik - Přesunout 1 ks
+ui_inv_help_shift_click|Shift + klik - Přesunout 10 ks
+ui_inv_help_ctrl_click|Ctrl + klik - Přesunout celou hromádku
+ui_inv_help_equip|Pravý klik / Přetažení výbavy - Vybavit nebo sundat
+ui_inv_help_click_weapon|Klik na vybavenou zbraň - Změnit cíl porovnání
+ui_inv_help_switch_comp|Q / E - Přepnout společníka
+ui_inv_help_battle_rules|Pravidla bitvy
+ui_inv_help_battle_lock|V bitvě nelze přepnout společníka ani vyměnit koně
+ui_inv_help_battle_revert|Změny v bitevních zavazadlech platí jen pro tuto bitvu a po ní se vrátí do původního stavu
+ui_inv_mod_restricted|Omezeno modem
+ui_inv_level_value|Úroveň %d
+ui_inv_stat_ammo|Munice
+ui_inv_stat_shot_speed|Rychlost střely
+ui_inv_locked_unlock_tip|Zamčeno (kliknutím odemknete)

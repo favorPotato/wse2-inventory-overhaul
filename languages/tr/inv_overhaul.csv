@@ -1,0 +1,49 @@
+ui_inv_cat_all|Tümü
+ui_inv_cat_weapons|Silah
+ui_inv_cat_armor|Zırh
+ui_inv_cat_mounts|Binek
+ui_inv_cat_misc|Diğer
+ui_inv_sort_type|Tür
+ui_inv_sort_price|Fiyat
+ui_inv_sort_quantity|Adet
+ui_inv_sort_weight|Ağırlık
+ui_inv_sort_name|İsim
+ui_inv_col_item|Eşya
+ui_inv_col_qty|Adet
+ui_inv_col_price|Fiyat
+ui_inv_col_weight|Ağırlık
+ui_inv_capacity_value|Kapasite: %d / %d
+ui_inv_inv_capacity_value|Envanter Kapasitesi: %d / %d
+ui_inv_capacity_skill_hint|%s becerisi ile artar
+ui_inv_chest_capacity_value|Sandık Kapasitesi: %d / %d
+ui_inv_full|DOLU
+ui_inv_buy|Satın Al
+ui_inv_store|Depola
+ui_inv_lock|Kilitle
+ui_inv_buy_all|Tümünü Satın Al
+ui_inv_take_all|Tümünü Al
+ui_inv_sell_unlocked|Kilitsizleri Sat
+ui_inv_store_unlocked|Kilitsizleri Depola
+ui_inv_discard_unlocked|Kilitsizleri At
+ui_inv_search|Ara
+ui_inv_no_match|"%s" ile eşleşen eşya yok
+ui_inv_no_items|Eşya yok
+ui_inv_total_weight|Toplam ağırlık: %.1f
+ui_inv_comparing|Karşılaştırılan: %s
+ui_inv_click_weapon_compare|Karşılaştırmak için kuşanılmış bir silaha tıklayın
+ui_inv_help_shortcuts|Kısayollar
+ui_inv_help_click_stack|Yığılmış eşyaya tıklayın - Aktarım miktarını ayarlayın
+ui_inv_help_alt_click|Alt + Tık - 1 adet aktarın
+ui_inv_help_shift_click|Shift + Tık - 10 adet aktarın
+ui_inv_help_ctrl_click|Ctrl + Tık - Tüm yığını aktarın
+ui_inv_help_equip|Sağ tık / Ekipmanı sürükleyin - Kuşanın veya çıkarın
+ui_inv_help_click_weapon|Kuşanılmış silaha tıklayın - Karşılaştırma hedefini değiştirin
+ui_inv_help_switch_comp|Q / E - Yoldaş değiştirin
+ui_inv_help_battle_rules|Savaş Kuralları
+ui_inv_help_battle_lock|Savaş sırasında yoldaş veya binek değiştirilemez
+ui_inv_help_battle_revert|Savaş sandığındaki değişiklikler yalnızca bu savaş için geçerlidir ve ardından geri alınır
+ui_inv_mod_restricted|Mod kısıtlı
+ui_inv_level_value|Seviye %d
+ui_inv_stat_ammo|Mühimmat
+ui_inv_stat_shot_speed|Uçuş Hızı
+ui_inv_locked_unlock_tip|Kilitli (açmak için tıklayın)

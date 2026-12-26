@@ -1,0 +1,49 @@
+ui_inv_cat_all|全 部 
+ui_inv_cat_weapons|武 器 
+ui_inv_cat_armor|防 具 
+ui_inv_cat_mounts|坐 騎 
+ui_inv_cat_misc|雜 貨 
+ui_inv_sort_type|類 型 
+ui_inv_sort_price|價 格 
+ui_inv_sort_quantity|數 量 
+ui_inv_sort_weight|重 量 
+ui_inv_sort_name|名 稱 
+ui_inv_col_item|物 品 
+ui_inv_col_qty|數 量 
+ui_inv_col_price|價 格 
+ui_inv_col_weight|重 量 
+ui_inv_capacity_value|容 量 : %d / %d
+ui_inv_inv_capacity_value|物 品 欄 容 量 : %d / %d
+ui_inv_capacity_skill_hint|隨 %s 技 能 提 升 
+ui_inv_chest_capacity_value|箱 子 容 量 : %d / %d
+ui_inv_full|已 滿 
+ui_inv_buy|購 買 
+ui_inv_store|存 入 
+ui_inv_lock|鎖 定 
+ui_inv_buy_all|全 部 購 買 
+ui_inv_take_all|全 部 取 回 
+ui_inv_sell_unlocked|賣 出 未 鎖 定 
+ui_inv_store_unlocked|存 入 未 鎖 定 
+ui_inv_discard_unlocked|丟 棄 未 鎖 定 
+ui_inv_search|搜 尋 
+ui_inv_no_match|未 找 到  "%s"
+ui_inv_no_items|暫 無 物 品 
+ui_inv_total_weight|總 重 量 : %.1f
+ui_inv_comparing|對 比 : %s
+ui_inv_click_weapon_compare|點 擊 已 裝 備 武 器 切 換 對 比 
+ui_inv_help_shortcuts|快 捷 操 作 
+ui_inv_help_click_stack|單 擊 堆 疊 物 品  -  調 整 轉 移 數 量 
+ui_inv_help_alt_click|Alt + 左 鍵  -  轉 移  1  份 
+ui_inv_help_shift_click|Shift + 左 鍵  -  轉 移  10  份 
+ui_inv_help_ctrl_click|Ctrl + 左 鍵  -  整 堆 轉 移 
+ui_inv_help_equip|右 鍵  /  拖 曳 裝 備  -  快 速 穿 戴 或 卸 下 
+ui_inv_help_click_weapon|單 擊 已 裝 備 武 器  -  切 換 對 比 目 標 
+ui_inv_help_switch_comp|Q / E  -  切 換 同 伴 
+ui_inv_help_battle_rules|戰 鬥 規 則 
+ui_inv_help_battle_lock|戰 鬥 中 無 法 切 換 同 伴 或 更 換 坐 騎 
+ui_inv_help_battle_revert|戰 場 行 李 箱 中 的 調 整 僅 對 本 場 戰 鬥 生 效 , 戰 後 自 動 還 原 
+ui_inv_mod_restricted|模 組 限 制 
+ui_inv_level_value|等 級 %d
+ui_inv_stat_ammo|彈 藥 
+ui_inv_stat_shot_speed|彈 速 
+ui_inv_locked_unlock_tip|已 鎖 定  (單 擊 解 除 )

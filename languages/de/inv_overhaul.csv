@@ -1,0 +1,49 @@
+ui_inv_cat_all|Alle
+ui_inv_cat_weapons|Waffen
+ui_inv_cat_armor|Rüstung
+ui_inv_cat_mounts|Reittiere
+ui_inv_cat_misc|Sonst.
+ui_inv_sort_type|Typ
+ui_inv_sort_price|Preis
+ui_inv_sort_quantity|Anzahl
+ui_inv_sort_weight|Gewicht
+ui_inv_sort_name|Name
+ui_inv_col_item|Gegenstand
+ui_inv_col_qty|Anz.
+ui_inv_col_price|Preis
+ui_inv_col_weight|Gew.
+ui_inv_capacity_value|Kapazität: %d / %d
+ui_inv_inv_capacity_value|Inventarkapazität: %d / %d
+ui_inv_capacity_skill_hint|Erhöht durch die Fertigkeit "%s"
+ui_inv_chest_capacity_value|Truhenkapazität: %d / %d
+ui_inv_full|VOLL
+ui_inv_buy|Kaufen
+ui_inv_store|Lagern
+ui_inv_lock|Sperren
+ui_inv_buy_all|Alle kaufen
+ui_inv_take_all|Alle nehmen
+ui_inv_sell_unlocked|Nicht gesperrte verkaufen
+ui_inv_store_unlocked|Nicht gesperrte lagern
+ui_inv_discard_unlocked|Nicht gesperrte wegwerfen
+ui_inv_search|Suchen
+ui_inv_no_match|Keine Treffer für "%s"
+ui_inv_no_items|Keine Gegenstände
+ui_inv_total_weight|Gesamtgewicht: %.1f
+ui_inv_comparing|Vergleich: %s
+ui_inv_click_weapon_compare|Ausgerüstete Waffe zum Vergleichen anklicken
+ui_inv_help_shortcuts|Tastenkürzel
+ui_inv_help_click_stack|Stapel anklicken - Menge anpassen
+ui_inv_help_alt_click|Alt + Klick - 1 übertragen
+ui_inv_help_shift_click|Umschalt + Klick - 10 übertragen
+ui_inv_help_ctrl_click|Strg + Klick - Ganzen Stapel übertragen
+ui_inv_help_equip|Rechtsklick / Ziehen - Ausrüsten oder ablegen
+ui_inv_help_click_weapon|Ausgerüstete Waffe anklicken - Vergleichsziel wechseln
+ui_inv_help_switch_comp|Q / E - Gefährten wechseln
+ui_inv_help_battle_rules|Gefechtsregeln
+ui_inv_help_battle_lock|Im Gefecht können Gefährten und Reittiere nicht gewechselt werden
+ui_inv_help_battle_revert|Änderungen am Gepäck gelten nur für dieses Gefecht und werden danach zurückgesetzt
+ui_inv_mod_restricted|Mod-beschränkt
+ui_inv_level_value|Stufe %d
+ui_inv_stat_ammo|Munition
+ui_inv_stat_shot_speed|Schussgeschw.
+ui_inv_locked_unlock_tip|Gesperrt (Klicken zum Entsperren)

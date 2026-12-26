@@ -1,0 +1,49 @@
+ui_inv_cat_all|Todo
+ui_inv_cat_weapons|Armas
+ui_inv_cat_armor|Armadura
+ui_inv_cat_mounts|Monturas
+ui_inv_cat_misc|Varios
+ui_inv_sort_type|Tipo
+ui_inv_sort_price|Precio
+ui_inv_sort_quantity|Cantidad
+ui_inv_sort_weight|Peso
+ui_inv_sort_name|Nombre
+ui_inv_col_item|Objeto
+ui_inv_col_qty|Cant.
+ui_inv_col_price|Precio
+ui_inv_col_weight|Peso
+ui_inv_capacity_value|Capacidad: %d / %d
+ui_inv_inv_capacity_value|Capacidad del inventario: %d / %d
+ui_inv_capacity_skill_hint|Aumenta con la habilidad "%s"
+ui_inv_chest_capacity_value|Capacidad del arcón: %d / %d
+ui_inv_full|LLENA
+ui_inv_buy|Comprar
+ui_inv_store|Guardar
+ui_inv_lock|Bloquear
+ui_inv_buy_all|Comprar todo
+ui_inv_take_all|Tomar todo
+ui_inv_sell_unlocked|Vender sin bloquear
+ui_inv_store_unlocked|Guardar sin bloquear
+ui_inv_discard_unlocked|Descartar sin bloquear
+ui_inv_search|Buscar
+ui_inv_no_match|Ningún objeto coincide con "%s"
+ui_inv_no_items|Sin objetos
+ui_inv_total_weight|Peso total: %.1f
+ui_inv_comparing|Comparando: %s
+ui_inv_click_weapon_compare|Haz clic en un arma equipada para comparar
+ui_inv_help_shortcuts|Atajos
+ui_inv_help_click_stack|Clic en objeto apilado - Ajustar cantidad a transferir
+ui_inv_help_alt_click|Alt + Clic - Transferir 1
+ui_inv_help_shift_click|Mayús + Clic - Transferir 10
+ui_inv_help_ctrl_click|Ctrl + Clic - Transferir pila
+ui_inv_help_equip|Clic derecho / Arrastrar equipo - Equipar o desequipar
+ui_inv_help_click_weapon|Clic en arma equipada - Cambiar objetivo de comparación
+ui_inv_help_switch_comp|Q / E - Cambiar de compañero
+ui_inv_help_battle_rules|Reglas de batalla
+ui_inv_help_battle_lock|No se puede cambiar de compañero ni de montura durante la batalla
+ui_inv_help_battle_revert|Los cambios en el equipaje de batalla solo se aplican en esta batalla y se revierten después
+ui_inv_mod_restricted|Restringido por mod
+ui_inv_level_value|Nivel %d
+ui_inv_stat_ammo|Munición
+ui_inv_stat_shot_speed|Vel. de disparo
+ui_inv_locked_unlock_tip|Bloqueado (clic para desbloquear)

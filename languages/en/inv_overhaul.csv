@@ -1,0 +1,49 @@
+ui_inv_cat_all|All
+ui_inv_cat_weapons|Weapons
+ui_inv_cat_armor|Armor
+ui_inv_cat_mounts|Mounts
+ui_inv_cat_misc|Misc
+ui_inv_sort_type|Type
+ui_inv_sort_price|Price
+ui_inv_sort_quantity|Quantity
+ui_inv_sort_weight|Weight
+ui_inv_sort_name|Name
+ui_inv_col_item|Item
+ui_inv_col_qty|Qty
+ui_inv_col_price|Price
+ui_inv_col_weight|Weight
+ui_inv_capacity_value|Capacity: %d / %d
+ui_inv_inv_capacity_value|Inventory Capacity: %d / %d
+ui_inv_capacity_skill_hint|Increased by %s skill
+ui_inv_chest_capacity_value|Chest Capacity: %d / %d
+ui_inv_full|FULL
+ui_inv_buy|Buy
+ui_inv_store|Store
+ui_inv_lock|Lock
+ui_inv_buy_all|Buy All
+ui_inv_take_all|Take All
+ui_inv_sell_unlocked|Sell Unlocked
+ui_inv_store_unlocked|Store Unlocked
+ui_inv_discard_unlocked|Discard Unlocked
+ui_inv_search|Search
+ui_inv_no_match|No items match "%s"
+ui_inv_no_items|No items
+ui_inv_total_weight|Total weight: %.1f
+ui_inv_comparing|Comparing: %s
+ui_inv_click_weapon_compare|Click an equipped weapon to compare
+ui_inv_help_shortcuts|Shortcuts
+ui_inv_help_click_stack|Click stacked item - Adjust transfer amount
+ui_inv_help_alt_click|Alt + Click - Transfer 1
+ui_inv_help_shift_click|Shift + Click - Transfer 10
+ui_inv_help_ctrl_click|Ctrl + Click - Transfer stack
+ui_inv_help_equip|Right-click / Drag gear - Equip or unequip
+ui_inv_help_click_weapon|Click equipped weapon - Switch comparison target
+ui_inv_help_switch_comp|Q / E - Switch companion
+ui_inv_help_battle_rules|Battle Rules
+ui_inv_help_battle_lock|Cannot switch companion or mount during battle
+ui_inv_help_battle_revert|Battle baggage changes apply to this battle only and revert afterward
+ui_inv_mod_restricted|Mod Restricted
+ui_inv_level_value|Level %d
+ui_inv_stat_ammo|Ammo
+ui_inv_stat_shot_speed|Shot Speed
+ui_inv_locked_unlock_tip|Locked (click to unlock)

@@ -1,0 +1,49 @@
+ui_inv_cat_all|Összes
+ui_inv_cat_weapons|Fegyver
+ui_inv_cat_armor|Páncél
+ui_inv_cat_mounts|Hátas
+ui_inv_cat_misc|Egyéb
+ui_inv_sort_type|Típus
+ui_inv_sort_price|Ár
+ui_inv_sort_quantity|Mennyiség
+ui_inv_sort_weight|Tömeg
+ui_inv_sort_name|Név
+ui_inv_col_item|Tárgy
+ui_inv_col_qty|Db
+ui_inv_col_price|Ár
+ui_inv_col_weight|Tömeg
+ui_inv_capacity_value|Kapacitás: %d / %d
+ui_inv_inv_capacity_value|Felszerelés kapacitása: %d / %d
+ui_inv_capacity_skill_hint|%s képességgel nő
+ui_inv_chest_capacity_value|Láda kapacitása: %d / %d
+ui_inv_full|TELE
+ui_inv_buy|Vétel
+ui_inv_store|Tárolás
+ui_inv_lock|Zárolás
+ui_inv_buy_all|Összes vétele
+ui_inv_take_all|Összes elvétele
+ui_inv_sell_unlocked|Nem zároltak eladása
+ui_inv_store_unlocked|Nem zároltak tárolása
+ui_inv_discard_unlocked|Nem zároltak eldobása
+ui_inv_search|Keresés
+ui_inv_no_match|Nincs találat: "%s"
+ui_inv_no_items|Nincs tárgy
+ui_inv_total_weight|Össztömeg: %.1f
+ui_inv_comparing|Összehasonlítás: %s
+ui_inv_click_weapon_compare|Kattints egy felszerelt fegyverre az összehasonlításhoz
+ui_inv_help_shortcuts|Gyorsparancsok
+ui_inv_help_click_stack|Kattintás egy kötegre - Áthelyezési mennyiség beállítása
+ui_inv_help_alt_click|Alt + kattintás - 1 db áthelyezése
+ui_inv_help_shift_click|Shift + kattintás - 10 db áthelyezése
+ui_inv_help_ctrl_click|Ctrl + kattintás - Teljes köteg áthelyezése
+ui_inv_help_equip|Jobb kattintás / Felszerelés húzása - Felvétel vagy levétel
+ui_inv_help_click_weapon|Kattintás felszerelt fegyverre - Összehasonlított tárgy váltása
+ui_inv_help_switch_comp|Q / E - Társ váltása
+ui_inv_help_battle_rules|Csataszabályok
+ui_inv_help_battle_lock|Csata közben nem lehet társat vagy hátast váltani
+ui_inv_help_battle_revert|A csatatéri poggyász módosításai csak erre a csatára érvényesek, utána visszaállnak
+ui_inv_mod_restricted|Mod által korlátozva
+ui_inv_level_value|%d. szint
+ui_inv_stat_ammo|Lőszer
+ui_inv_stat_shot_speed|Lövedéksebesség
+ui_inv_locked_unlock_tip|Zárolva (kattints a feloldáshoz)
