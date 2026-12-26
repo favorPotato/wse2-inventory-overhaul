@@ -1,0 +1,310 @@
+# Modding API & Configuration Reference
+
+This document specifies the runtime configuration model, dynamic inventory storage invariants, VM opcode contracts, optional engine-to-mod callbacks, and savegame formats implemented by `wse2_inv` for Mount & Blade: Warband Script Enhancer 2 (WSE2).
+
+For repository overview and installation see [README.md](../README.md). For internal subsystem architecture see [architecture.md](./architecture.md). For verified engine offsets and ABI layouts see [docs/abi/](./abi/).
+
+---
+
+## 1. Configuration Switches, Precedence & Coupling
+
+All configuration options are boolean keys defaulting to `0` (`false`).
+
+### 1.1 Keys
+
+- `use_list_inventory` (default `0`): Replaces the native 96-slot icon grid with the searchable, sortable, filterable list inventory UI, companion switcher, comparison tooltips, item locking (`.sav.locks`), and opcode `4008`.
+- `use_dynamic_inventory` (default `0`): Replaces the native fixed `m_items[96]` troop inventory array with dynamic stack-compressed storage (`TroopDynInv`), installs dynamic VM opcode hooks (`24` vanilla overrides + `4000..4007`), and switches `.sav` troop serialization to the V1 variable-length format.
+- `stack_consumables_by_unit` (default `0`): Splits and stores `itp_consumable` (`0x02000000`) items as single consumable units (`1` unit per quantity) instead of whole bags/packs. Requires `use_dynamic_inventory = 1`.
+- `can_stash_horses` (default `0`): Allows storing `itp_type_horse` (`0x01`) items in `iwm_chest` (`m_mode == 3`) containers via transfer or unequip.
+- `disable_inventory_speed_penalty` (default `0`): Suppresses the campaign map goods-weight and spare-horse speed penalty for all parties.
+- `enable_log` (default `0`): Diagnostic logging switch. Writes `wse2_inv.log` next to `XINPUT1_3.dll` only when set to `1`.
+
+### 1.2 Three-Tier Precedence
+
+Configuration is resolved from lowest to highest precedence; each higher tier overrides only the keys it explicitly defines:
+
+1. **`<Module>/module.ini`** — Captured inside `mbCoreGame::parseModuleIniLine` across both the primary and extra line buffers before the native `bLoadModuleIniOptions` gate executes.
+2. **`<game_dir>/wse2_inv.ini` `[global]`** — File limit is `1 MiB`. Key-value lines appearing before the first `[section]` header belong to `[global]`.
+3. **`<game_dir>/wse2_inv.ini` `[module:<ModDir>]`** — Matched ASCII case-insensitively against `g_moduleName` with leading/trailing whitespace trimmed.
+
+Example `wse2_inv.ini`:
+
+```ini
+[global]
+use_list_inventory = 1
+can_stash_horses = 1
+
+[module:MyMod]
+use_dynamic_inventory = 1
+stack_consumables_by_unit = 1
+disable_inventory_speed_penalty = 0
+enable_log = 0
+```
+
+### 1.3 INI Syntax Rules
+
+- Leading UTF-8 BOM (`0xEF 0xBB 0xBF`) is stripped.
+- `;` and `#` start full-line or inline comments.
+- Keys and section names are matched ASCII case-insensitively. Unknown keys and unrecognized sections are ignored.
+- Boolean values accept `true` / `false` (case-insensitive) or a base-10 integer (`0` = `false`, any non-zero integer = `true`). Values with trailing garbage are rejected.
+
+### 1.4 Forced Coupling & Hook Isolation
+
+`NormalizeConfig` and `InstallConfiguredFeatureHooks` (in [src/core/config.cpp](../src/core/config.cpp)) enforce strict coupling and minimize the active hook surface:
+
+- **`use_dynamic_inventory = 1` forces `use_list_inventory = 1`**. The native fixed-grid UI cannot display arbitrary-length inventories or stacked quantities.
+- **`use_dynamic_inventory = 0` forces `stack_consumables_by_unit = 0`** and installs **zero** dynamic storage, `.sav` V1, or opcode `4000..4007` hooks. Troop storage and `.sav` serialization remain 100% vanilla `m_items[96]`.
+- When **`use_list_inventory = 1` and `use_dynamic_inventory = 0`**, only the list UI hooks, `.sav.locks` sidecar hooks, and a minimal `mbStatement::executeWSE` dispatcher for opcode `4008` are installed.
+
+### 1.5 Independent Switch Semantics
+
+- **`can_stash_horses = 1`**: Patches `mbInventoryWindow::chestHorseCheck` (`JNE -> JMP`) and unblocks `itp_type_horse` (`0x01`) transfers and unequips into `iwm_chest` (`m_mode == 3`).
+- **`disable_inventory_speed_penalty = 1`**: Unconditionally jumps past the `tf_hero` inventory goods-weight and spare-horse scan inside `mbParty::calculateSpeed` for all parties. When `disable_inventory_speed_penalty = 1` and `use_dynamic_inventory = 1` are both enabled, the unconditional bypass takes precedence over the dynamic speed loop. When `disable_inventory_speed_penalty = 0` and `use_dynamic_inventory = 1`, `mbParty::calculateSpeed` sums dynamic `kItemTypeGoods` weights (applying `1 / M` unit scaling when `stack_consumables_by_unit = 1`) and `kItemTypeHorse` quantities.
+
+---
+
+## 2. Dynamic Slot Model & Core Invariants (`use_dynamic_inventory = 1`)
+
+### 2.1 Slot Index Mapping & `InvEntry` Layout
+
+- Script equipment slots `0..9` (`num_equipment_kinds = 10`) map directly to native `MbTroop::equipment()`.
+- Script inventory slots `10+` map to 0-based `TroopDynInv::entries[slot_no - 10]`.
+- Each inventory entry is a 12-byte `InvEntry` struct (defined in [src/core/inv_core_logic.hpp](../src/core/inv_core_logic.hpp)):
+
+```cpp
+struct InvEntry {
+    int32_t  item_id;    // -1 when empty
+    uint32_t item_flags; // bits 24..31: modifier (< 43); low 24 bits: HP or ammo consumed
+    int32_t  quantity;   // <= 0 when empty
+};
+```
+
+- `isEmpty()` evaluates true iff `item_id < 0 || quantity <= 0`.
+- Item modifier (`imod`) occupies bits `24..31` and is clamped to `< 43`. Low 24 bits hold ammo consumed or remaining hit points.
+- The hard upper bound on slot index and serialized save entry count is `1,048,576`.
+- `TroopDynInv` is the single source of truth for inventory contents. Native `MbTroop::inventory()` (`m_items[0..95]`) is kept cleared to `{-1, 0}` at all times.
+
+### 2.2 Three Critical Invariants for Module System Loops
+
+1. **Capacity is a dynamic iteration upper bound, not an occupied item count.**
+   `troop_get_inventory_capacity` (`1540`) returns `10 + max(vanillaCap, entries.size() + 16)`, where `vanillaCap` is `90` for non-heroes or `30 + 6 * min(inventory_management_skill, max_skill)` (capped at `96`) for heroes. `store_free_inventory_capacity` (`2167`) returns `invCap - usedSlots`, guaranteed `>= 16`. Scripts must never assume capacity is fixed at `106` or equals the number of items present.
+2. **In-place holes persist until explicit compaction boundaries.**
+   Clearing or depleting a slot via `troop_remove_item(s)`, `troop_set_inventory_slot` (`-1`), opcode `4001` / `4002` (`<= 0`), or opcode `4003` (move) zeroes the entry **in-place** to `{-1, 0, 0}` without shifting subsequent indices mid-loop. Holes are compacted and mergeable stacks are combined (`compactAndMerge`) only at six defined boundaries:
+   - `mbTroopInventory::compactSort`
+   - End of `mbGame::addMerchandiseToTroop`
+   - `mbInventoryWindow::open`
+   - `troop_sort_inventory` (`1511`)
+   - `.sav` serialization (`mbGame::saveTroops`)
+   - `troop_copy_inventory` (`4004`) modes `0` and `2`
+
+   Loops iterating `10 .. capacity - 1` must skip slots with `item_id < 0` and read slot stack counts via opcode `4000` (`troop_inventory_slot_get_quantity`) instead of assuming `1` item per non-empty slot.
+3. **`troop_set_inventory_slot` (`1543`) always resets quantity to `1`.**
+   Writing `item_id >= 0` to `slot_no >= 10` grows `entries` if needed (within `invCap`) and sets `quantity = 1`, even for unit-stacked consumables. `troop_set_inventory_slot_modifier` (`1544`) updates modifier bits while preserving `quantity`. Use `troop_add_item(s)` or opcodes `4001` / `4002` / `4003` to create or adjust multi-unit stacks.
+
+### 2.3 Storage Merge Rules & `stack_consumables_by_unit`
+
+- **`IsCanonicalFull`**: Returns true when `low24 == maxHitPoints` (modifier-adjusted) for `Horse` (`0x01`), `Shield` (`0x07`), and `Animal` (`0x13`); returns true when `low24 == 0` for all other item types.
+- **`CanMergeInStorage`**:
+  - For `itp_consumable` (`0x02000000`), returns `stack_consumables_by_unit`. When `0`, consumables never merge in storage and stay as `qty = 1` bags so legacy per-slot food and spoilage scripts continue seeing distinct bags with `low24` consumed counters. When `1`, consumables always merge by `(item_id, imod)` with `low24` normalized to `0`.
+  - For non-consumables, returns `IsCanonicalFull`. Damaged shields/horses and partially depleted ammo quivers remain separate `qty = 1` entries.
+- **Unit scaling when `stack_consumables_by_unit = 1`**:
+  Define `M = maxAmmo > 0 ? maxAmmo : 1`. Scaling applies **exclusively** to `itp_consumable` items and does not affect `Arrows`, `Bolts`, `Crossbow`, `Thrown`, `Pistol`, `Musket`, or `Bullets` ammo types.
+  - **Unit weight**: `weight / M`.
+  - **Fresh display unit price**: `packPrice <= 0 ? 0 : max(1, (packPrice + M / 2) / M)`.
+  - **Cumulative trade rounding (`CalcCumulativePackShareDelta`)**: Defines `total(cum) = max(1, (|cum| * packPrice + M / 2) / M)` (`0` when `cum == 0` or `packPrice <= 0`). Each trade charges `total(cumAfter) - total(cumBefore)` so buying or selling `M` single units sums to exactly `packPrice` with zero drift (a single unit floors at `1` denar whenever `packPrice > 0`). `game_event_buy_item` and `game_event_sell_item` fire once per full `M` units crossed.
+  - **Pack expansion sites** (multiplying pack counts by `M` with saturation): `troop_add_item` (`1530`), `troop_add_items` (`1535`), `mbGame::addItemToPlayer`, `mbGame::addMerchandiseToTroop`, `mbTroop::readStream`, and equipped-slot loot draws inside `troop_loot_troop` (`1539`).
+  - `troop_remove_items` (`1536`) writes `reg0 = sum(meta.value * removedUnits)` without dividing `meta.value` by `M`.
+
+---
+
+## 3. Intercepted Vanilla VM Opcodes (`use_dynamic_inventory = 1`)
+
+When `use_dynamic_inventory = 1`, [src/core/vm_opcodes.cpp](../src/core/vm_opcodes.cpp) intercepts `24` vanilla opcodes inside `mbStatement::execute` (preserving `this_or_next` and `neg` flags via `g_skipStatement` and `g_scriptError`).
+
+| Opcode | Name | Parameters | Dynamic-Mode Semantics |
+| --- | --- | --- | --- |
+| `150` | `player_has_item` | `(item_id)` | Conditional. True if `item_id` exists in player dynamic inventory or equipment `0..9`. |
+| `151` | `troop_has_item_equipped` | `(troop_id, item_id)` | Conditional. True if `item_id` is in `troop_id` equipment `0..9`. |
+| `152` | `troop_is_mounted` | `(troop_id)` | Conditional. True if equipment slot `8` (horse) is valid. |
+| `1510` | `troop_ensure_inventory_space` | `(troop_id, value)` | Safe no-op (dynamic storage expands automatically). |
+| `1511` | `troop_sort_inventory` | `(troop_id)` | Runs `compactAndMerge` and sorts `TroopDynInv` by value descending. |
+| `1512` | `troop_add_merchandise` | `(troop_id, item_type, value)` | Delegates to `mbGame::addMerchandiseToTroop` (with dynamic pack expansion and end-of-call compaction). |
+| `1513` | `troop_add_merchandise_with_faction` | `(troop_id, faction_id, item_type, value)` | Same as `1512`, forwarding `faction_id`. |
+| `1530` | `troop_add_item` | `(troop_id, item_id, [modifier])` | Initializes flags, applies `modifier` (`1..42`), adds `M` units if unit-stacked consumable else `1`. |
+| `1531` | `troop_remove_item` | `(troop_id, item_id)` | Removes `1` unit (inventory first, then equipment). Does **not** modify `reg0`. |
+| `1532` | `troop_clear_inventory` | `(troop_id)` | Clears `TroopDynInv` completely (leaves equipment `0..9` intact). |
+| `1533` | `troop_equip_items` | `(troop_id)` | Runs dynamic `mbTroop::equipItems(t, 0, false, false)`. |
+| `1534` | `troop_inventory_slot_set_item_amount` | `(troop_id, slot_no, value)` | On unit-stacked consumables: safe no-op that clears `low24 = 0` without changing `quantity`. Otherwise calls native `setAmmo`. |
+| `1535` | `troop_add_items` | `(troop_id, item_id, number)` | Delegates to `mbGame::addItemsToTroop` (adds `number * M` saturating for unit-stacked consumables). |
+| `1536` | `troop_remove_items` | `(troop_id, item_id, number)` | Removes up to `number` units (inventory first, then equipment) and writes unscaled `totalValue` to `reg0`. |
+| `1537` | `troop_inventory_slot_get_item_amount` | `(dst, troop_id, slot_no)` | On unit-stacked consumables: writes literal `1`. Otherwise returns native remaining ammo. |
+| `1538` | `troop_inventory_slot_get_item_max_amount` | `(dst, troop_id, slot_no)` | Returns native max ammo (`0` if slot empty or invalid). |
+| `1539` | `troop_loot_troop` | `(target_troop, source_troop, probability)` | Snapshots source first (safe when `target == source`); see loot rules below. |
+| `1540` | `troop_get_inventory_capacity` | `(dst, troop_id)` | Returns `10 + max(vanillaCap, entries.size() + 16)`. |
+| `1541` | `troop_get_inventory_slot` | `(dst, troop_id, slot_no)` | Returns `item_id` or `-1` if empty/OOB/invalid. |
+| `1542` | `troop_get_inventory_slot_modifier` | `(dst, troop_id, slot_no)` | Returns raw modifier (`0` if empty/OOB/invalid). |
+| `1543` | `troop_set_inventory_slot` | `(troop_id, slot_no, item_id)` | `< 0` clears slot in-place; `>= 0` sets `item_id` and resets `quantity = 1` (bounded by `invCap`). |
+| `1544` | `troop_set_inventory_slot_modifier` | `(troop_id, slot_no, imod)` | Updates modifier (`0..42`), normalizes flags, preserves `quantity`. |
+| `2165` | `store_item_kind_count` | `(dst, item_id, [troop_id])` | Counts matching units in dynamic inventory and equipment (`troop_id` defaults to player). |
+| `2167` | `store_free_inventory_capacity` | `(dst, [troop_id])` | Returns `invCap - usedSlots`, guaranteed `>= 16` (`troop_id` defaults to player). |
+
+### Notable Opcode Subtleties
+
+- **`1531` vs `1536`**: `troop_remove_item` (`1531`) removes `1` unit and leaves `reg0` untouched. `troop_remove_items` (`1536`) removes up to `number` units and writes the accumulated unscaled `meta.value * removedUnits` into `reg0`.
+- **`1534` and `1537` under `stack_consumables_by_unit = 1`**: Because consumable stack quantities represent individual remaining units, `1534` acts as a safe no-op that clears `low24` to `0` without altering `quantity`, and `1537` returns literal `1`.
+- **`1539` (`troop_loot_troop`) execution**:
+  1. Snapshots `source_troop` equipment and `TroopDynInv` before mutating `target_troop` (safe when `target_troop == source_troop`). Returns immediately if `probability <= 0`.
+  2. **Loop 1 (`itp_always_loot = 0x2000`)**: Copies every `itp_always_loot` item unconditionally, expanding `srcEquip` consumables to `M` units when `stack_consumables_by_unit = 1` and preserving `srcInv` quantities verbatim.
+  3. **Loop 2 (10 random draws)**: Computes `totalWeight` across all valid items in the pool, including `itp_unique` and `itp_always_loot` (`srcEquip` weight `1`, `srcInv` weight `quantity`), sets `denom = max(50, totalWeight)`, and draws using 15-bit RNG when `denom <= 32768` or 30-bit RNG otherwise. Skips any drawn candidate carrying `itp_unique` or `itp_always_loot`, then evaluates the vanilla value probability curve and `setModifierQuality(0.1f)`. Each hit transfers `1` unit for `srcInv` items, or `M` units for unit-stacked `srcEquip` consumables.
+
+---
+
+## 4. New WSE2 Opcodes (`4000..4008`) & `header_operations.py`
+
+### 4.1 Activation Gates & Execution Traits
+
+- Opcodes **`4000..4007`** require `use_dynamic_inventory = 1`.
+- Opcode **`4008`** requires `use_list_inventory = 1` (therefore active when either `use_list_inventory = 1` or `use_dynamic_inventory = 1`).
+- **None** of `4000..4008` are `can_fail_operations`.
+- Only **`4000`** and **`4005`** are `lhs_operations` (writing operand 0).
+- Opcodes **`4002`** and **`4003`** write their return values to **`reg0`**.
+
+### 4.2 Per-Opcode Specification
+
+1. **`4000` — `troop_inventory_slot_get_quantity` `(dst, troop_id, slot_no)` [LHS]**
+   For `slot_no` in `0..9`, returns `1` if the equipment slot holds a valid item else `0`. For `slot_no >= 10`, returns `entry.quantity` (`0` if empty, out of bounds, or invalid troop).
+
+2. **`4001` — `troop_inventory_slot_set_quantity` `(troop_id, slot_no, quantity)`**
+   No-op on empty slot, out-of-bounds index, or invalid troop. For `0..9`, `quantity <= 0` clears the equipment slot and `quantity >= 1` clamps to `1`. For `>= 10`, `quantity <= 0` clears the slot in-place and `quantity > 0` sets `entry.quantity`.
+
+3. **`4002` — `troop_inventory_slot_add_quantity` `(troop_id, slot_no, delta_quantity)` -> `reg0`**
+   Sets `reg0 = 0` on empty slot, out-of-bounds index, or invalid troop. For `0..9`, `1 + delta_quantity <= 0` clears the slot and sets `reg0 = 0`; otherwise keeps the item and sets `reg0 = 1`. For `>= 10`, computes saturating `quantity + delta_quantity`: if `<= 0`, clears in-place and sets `reg0 = 0`; otherwise updates the slot and writes the new quantity to `reg0`.
+
+4. **`4003` — `troop_move_slot_item` `(src_troop_id, src_slot_no, dst_troop_id, dst_slot_no, move_qty)` -> `reg0`**
+   Writes the landed destination script slot index to `reg0`, or `-1` on failure.
+   - `move_qty <= 0 || move_qty >= srcQty` performs a full-stack move.
+   - Moving to the exact same `(troop_id, slot_no)` returns `dst_slot_no`.
+   - `dst_slot_no == -1` auto-places via `addItems` and returns `invIdx + 10`.
+   - `dst_slot_no` in `0..9` equips `1` unit and returns any displaced equipment into `srcInv` via `addItems`.
+   - `dst_slot_no >= 10` (bounded by `dstInvIdx < 1,048,576`):
+     - Empty target: places items (returns `-1` if the item is non-mergeable and `actualMove > 1`).
+     - Occupied target with matching mergeable key: saturating merge.
+     - Occupied target with different or non-mergeable item: swaps on full-stack move (when source is an equipment slot, requires `dst.quantity == 1`). Partial split onto an occupied non-matching slot returns `-1`.
+
+5. **`4004` — `troop_copy_inventory` `(dst_troop_id, src_troop_id, mode)`**
+   - `mode == 0`: Replaces `dstInv` with `srcInv` and runs `compactAndMerge`.
+   - `mode == 1`: Appends `srcInv` into `dstInv` via `addItems` (snapshots source first, safe when `dst == src`).
+   - `mode == 2`: Replaces both `dstInv` and `dstEquip[0..9]`, compacting `dstInv`.
+   - Any other `mode`: no-op.
+
+6. **`4005` — `troop_find_item_slot` `(dst, troop_id, item_id, imod, [start_slot])` [LHS]**
+   Searches inventory slots `>= 10` only (equipment `0..9` is never scanned). `imod < 0` matches any modifier; `imod >= 0` matches the exact modifier. `start_slot` defaults to `10` and is clamped to `>= 10`. Returns the first matching script slot index `>= 10`, or `-1`.
+
+7. **`4006` — `change_screen_inventory_chest` `(chest_troop_id)`**
+   Enqueues the inventory window (`type 2`) with a one-shot flag consumed inside `mbInventoryWindow::open`, switching window mode from loot (`1`) to chest (`3`, `iwm_chest`) targeting `chest_troop_id`.
+
+8. **`4007` — `set_inventory_status_bar_text` `(string_id_or_sreg, [color_argb])`**
+   Replaces the right-pane footer in dynamic mode with custom full-width text. `color_argb = 0` selects the default parchment footer color; passing `""` clears the override. The text persists across window closes until cleared with `""` or game unload (`mbGame::unload`).
+
+9. **`4008` — `set_inventory_left_title` `(string_id_or_sreg)`**
+   Active whenever `use_list_inventory = 1`. Overrides the left-pane header title immediately, including live mid-frame updates. Passing `""` clears the override. Automatically resets on inventory window close, `rglWindowManager::clear`, and `mbGame::unload`.
+
+### 4.3 `header_operations.py` Snippet
+
+```python
+# wse2_inv dynamic inventory & list UI opcodes (none belong in can_fail_operations)
+troop_inventory_slot_get_quantity = 4000 # (troop_inventory_slot_get_quantity, <destination>, <troop_id>, <slot_no>),
+troop_inventory_slot_set_quantity = 4001 # (troop_inventory_slot_set_quantity, <troop_id>, <slot_no>, <quantity>),
+troop_inventory_slot_add_quantity = 4002 # (troop_inventory_slot_add_quantity, <troop_id>, <slot_no>, <delta_quantity>), # writes new qty to reg0
+troop_move_slot_item              = 4003 # (troop_move_slot_item, <src_troop_id>, <src_slot_no>, <dst_troop_id>, <dst_slot_no>, <move_qty>), # writes landed dst_slot or -1 to reg0
+troop_copy_inventory              = 4004 # (troop_copy_inventory, <dst_troop_id>, <src_troop_id>, <mode>), # 0=replace+compact, 1=append, 2=replace+equip
+troop_find_item_slot              = 4005 # (troop_find_item_slot, <destination>, <troop_id>, <item_id>, <imod>, [start_slot]), # searches slots >= 10
+change_screen_inventory_chest     = 4006 # (change_screen_inventory_chest, <chest_troop_id>),
+set_inventory_status_bar_text     = 4007 # (set_inventory_status_bar_text, <string_id_or_sreg>, [color_argb]),
+set_inventory_left_title          = 4008 # (set_inventory_left_title, <string_id_or_sreg>),
+
+lhs_operations += [
+    troop_inventory_slot_get_quantity,
+    troop_find_item_slot,
+]
+```
+
+---
+
+## 5. Optional Engine -> Mod Callback Scripts
+
+### 5.1 Execution & State Preservation
+
+Callbacks execute synchronously through `CallModScriptPreservingState`, which wraps `mbGame::executeScript` while saving and restoring:
+
+- `reg0..reg127` (`128` 64-bit integer registers)
+- `s0..s127` (`128` string registers)
+- `m_triggerParams[0..15]`
+- `g_triggerResult`, `g_scriptError`, and `g_skipStatement`
+
+Position registers (`pos0..posN`), object slots, and script globals are **not** snapshotted. Script indices are resolved once per loaded game and invalidated on `mbGame::unload`.
+
+### 5.2 `cf_wse_can_switch_inventory_troop`
+
+- **Active when**: `use_list_inventory = 1`.
+- **Call site**: Fired during `OnListWindowBeforeOpen` (`RebuildCompanionList`) once for each non-player hero stack in the main party (excluding the target troop when opened via `iwm_equip_other`, which is force-allowed).
+- **Arguments**: `param1 = troop_no`, `param2 = original_window_mode` (`0` = view, `1` = loot, `2` = trade, `3` = chest, `4` = equip_other).
+- **Resolution** (reads `reg0`, not `set_trigger_result`):
+  - Script not defined -> `Allowed`.
+  - Script fails (`cf_` failure) **or** `reg0 == 0` -> `Hidden` (omitted from companion dropdown).
+  - Script succeeds with `reg0 == -1` -> `Restricted` (shown greyed/disabled in dropdown; cannot switch).
+  - Script succeeds with any other `reg0` value (for example `1`) -> `Allowed`.
+
+### 5.3 `wse_inventory_status_bar_refresh`
+
+- **Active when**: `use_dynamic_inventory = 1`.
+- **Call site**: Fired at the start of every `RefreshAllListUi` pass (window open, item transfers, equip/unequip, companion switch, and `Reset` / rollback).
+- **Arguments**: `param1 = active_center_troop_no`, `param2 = original_window_mode`.
+- **Return value**: Ignored. Intended to update the footer via opcode `4007` (`set_inventory_status_bar_text`).
+
+---
+
+## 6. Savegame Binary Format (`.sav` V1) & `.sav.locks` Sidecar
+
+### 6.1 Per-Troop `.sav` V1 Format (`use_dynamic_inventory = 1`)
+
+All integers are little-endian. Inside `mbGame::saveTroops`, `serializeV1` runs `compactAndMerge` and writes:
+
+1. `int32_t magic = -0x57495631` (`-1464423985` decimal, `0xA8B6A9CF` LE uint32, `-("WIV1")`). Strictly `< -1` so it never collides with legacy `m_itemKindNo >= -1`.
+2. `uint32_t count = entries.size()` (bounded to `<= 1,048,576`).
+3. `count` consecutive 12-byte records: `{ int32_t item_id, uint32_t wire_flags, int32_t quantity }`.
+
+Bit 23 of `wire_flags` (`kSaveV1FlagUnitStacked = 0x00800000U`) records consumable storage representation:
+
+- For `itp_consumable` entries saved with `stack_consumables_by_unit = 1`, `wire_flags = (item_flags & 0xFF000000U) | 0x00800000U`.
+- For `itp_consumable` entries saved with `stack_consumables_by_unit = 0`, bit 23 is cleared.
+- For non-consumable entries, `wire_flags` is written verbatim.
+
+### 6.2 Auto-Detecting Loader (`deserializeAuto` in `mbGame::loadTroops`)
+
+The loader peeks the first `int32_t first` of each troop inventory block:
+
+1. **`first == -0x57495631` (V1 block)**: Reads `uint32_t count` (aborts on `count > 1,048,576`), reads `count` 12-byte records, strips bit 23 on consumables, clears native `m_items[0..95]`, and converts losslessly across all four `(savedUnitStacked -> currentConfig)` pairs:
+   - `0 -> 0`: Kept verbatim.
+   - `1 -> 1`: Kept verbatim.
+   - `0 -> 1`: Converts each bag into `max(0, effMax - (flags & 0xFF)) * qty` units with `low24 = 0`.
+   - `1 -> 0`: Emits `qty / effMax` full bags plus one partial bag of `qty % effMax` (when non-zero) with `consumed = min(effMax - rem, 255)`.
+2. **`first >= -1` (legacy vanilla 96-slot block)**: Reads the remaining `764` bytes (`96 * 8 = 768` bytes total), migrates all valid items losslessly into `TroopDynInv` (converting partial consumable bags into remaining units when `stack_consumables_by_unit = 1`), and clears native `m_items[0..95]`.
+3. **`first < -1 && first != -0x57495631` (unknown/corrupt magic)**: Aborts cleanly via native `rglLoadError` with:
+   `"Load error: Unknown dynamic inventory save format magic. Update wse2_inv or check save integrity."`
+
+**One-way compatibility boundary**: Savegames written with `use_dynamic_inventory = 1` contain V1 blocks and cannot be loaded by vanilla Warband or with `use_dynamic_inventory = 0`.
+
+### 6.3 `.sav.locks` External Sidecar (`use_list_inventory = 1`)
+
+- **Path**: `<save_path>.locks`, derived directly from `mbGetSavegamePath(slotNo)` (for example `sg00.sav.locks`).
+- **Format**: UTF-8 / ASCII plain text (`< 1 MiB`):
+  - Header comment: `# wse2_inv locked items (item_id:imod)`
+  - Entries sorted ascending by `(item_id << 8) | imod`, one `<item_id>:<imod>` per line (`0 <= item_id <= INT32_MAX`, `0 <= imod < 43`).
+  - Blank lines, `#` / `;` full or inline comments, and malformed entries are ignored on load.
+  - Lock identity matches `(item_id, imod)` independent of `low24` hit points or ammo.
+- **Lifecycle**:
+  - Loaded on `WSELuaManager::onLoadSave`.
+  - Written atomically on `WSELuaManager::onSave` via `<path>.tmp`, `FlushFileBuffers`, and `MoveFileExW(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`. When no items are locked, the sidecar is deleted via `DeleteFileW`.
+  - Deleted automatically when the corresponding save slot is deleted in-game (`mbLoadSaveWindow::frameMove` detects when `.sav` disappears).
+  - Cleared in memory on `mbGame::unload`.
