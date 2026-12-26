@@ -4,6 +4,8 @@
 # dependencies = [
 #     "ziglang",
 #     "pefile",
+#     "resvg-py",
+#     "pillow",
 # ]
 # ///
 """Cross-compile XINPUT1_3.dll for x86_64-windows-gnu and verify PE64 invariants."""
@@ -18,7 +20,12 @@ from pathlib import Path
 
 import pefile
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = Path(__file__).resolve().parent
+ROOT_DIR = SCRIPTS_DIR.parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import build_atlas
 
 SOURCES: list[str] = [
     "src/core/common.cpp",
@@ -212,8 +219,8 @@ def main() -> int:
     version_str, version_tuple = read_version(ROOT_DIR)
     git_sha = detect_git_short_sha(ROOT_DIR)
 
-    gen_dir = out_dir / "generated"
-    gen_dir.mkdir(parents=True, exist_ok=True)
+    atlas_header = build_atlas.ensure_atlas_up_to_date(ROOT_DIR)
+    gen_dir = atlas_header.parent
     version_res = build_version_resource(gen_dir, version_str, version_tuple)
 
     dll_path = out_dir / "XINPUT1_3.dll"

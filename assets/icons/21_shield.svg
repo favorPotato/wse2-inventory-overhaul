@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6.00 -6.00 524.00 524.00">
+  <defs>
+    <radialGradient id="rg" gradientUnits="userSpaceOnUse" cx="256" cy="228" r="235">
+      <stop offset="0%" stop-color="#8a8a8a"/>
+      <stop offset="62%" stop-color="#8a8a8a"/>
+      <stop offset="100%" stop-color="#c8c8c8"/>
+    </radialGradient>
+    <mask id="m">
+      <rect width="512" height="512" fill="#000000"/>
+      <path d="M 48 20 Q 256 48 464 20 L 464 31 C 464 134 454 237 423 320 C 392 403 340 468 256 492 C 172 468 120 403 89 320 C 58 237 48 134 48 31 Z" fill="#989898"/>
+      <path d="M 48 20 Q 256 48 464 20 L 464 31 C 464 134 454 237 423 320 C 392 403 340 468 256 492 C 172 468 120 403 89 320 C 58 237 48 134 48 31 Z" fill="#ffffff" transform="translate(256,256) scale(0.93) translate(-256,-256)"/>
+      <path d="M 48 200 Q 256 256 464 200" fill="none" stroke="url(#rg)" stroke-width="15"/>
+      <path d="M 256 20 L 256 492" fill="none" stroke="url(#rg)" stroke-width="15"/>
+    </mask>
+  </defs>
+  <path d="M 48 20 Q 256 48 464 20 L 464 31 C 464 134 454 237 423 320 C 392 403 340 468 256 492 C 172 468 120 403 89 320 C 58 237 48 134 48 31 Z" fill="currentColor" mask="url(#m)"/>
+</svg>
