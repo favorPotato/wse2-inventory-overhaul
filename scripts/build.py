@@ -45,6 +45,8 @@ SOURCES: list[str] = [
     "src/ui/session_model.cpp",
     "src/ui/rgl_utils.cpp",
     "src/ui/atlas_dx9.cpp",
+    "src/ui/list_text_mesh.cpp",
+    "src/ui/list_widgets.cpp",
 ]
 
 EXPECTED_EXPORTS: list[tuple[int, str | None]] = sorted(
