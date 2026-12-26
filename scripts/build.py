@@ -39,6 +39,10 @@ SOURCES: list[str] = [
     "src/core/dyn_hooks.cpp",
     "src/core/vm_opcodes.cpp",
     "src/core/xinput_proxy.cpp",
+    "src/ui/text_format.cpp",
+    "src/ui/trade_ledger.cpp",
+    "src/ui/compare_logic.cpp",
+    "src/ui/session_model.cpp",
 ]
 
 EXPECTED_EXPORTS: list[tuple[int, str | None]] = sorted(

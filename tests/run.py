@@ -35,6 +35,17 @@ TEST_SUITES: list[tuple[str, list[str]]] = [
             "src/core/inv_core_logic.cpp",
         ],
     ),
+    (
+        "test_ui_session",
+        [
+            "tests/test_ui_session.cpp",
+            "src/core/inv_core_logic.cpp",
+            "src/ui/text_format.cpp",
+            "src/ui/trade_ledger.cpp",
+            "src/ui/compare_logic.cpp",
+            "src/ui/session_model.cpp",
+        ],
+    ),
 ]
 
 EXPECTED_LANGUAGES: tuple[str, ...] = (
