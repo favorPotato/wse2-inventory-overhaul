@@ -481,7 +481,7 @@ bool HookStatementExecute(MbStatement* stmt, int64_t* localVars, int32_t context
 }
 
 // ===========================================================================
-// New WSE2 Opcodes 4000..4008 in mbStatement::executeWSE (0x1eb4c0)
+// New WSE2 Opcodes 4000..4009 in mbStatement::executeWSE
 // Signature: bool executeWSE(mbStatement* this, int64_t* localVars, int64_t* operandValues,
 //                            int32_t* operandIntValues, int32_t* operandTypes, int32_t contextFlags)
 // ===========================================================================
@@ -497,7 +497,17 @@ bool HookStatementExecuteWse(MbStatement* stmt,
     }
 
     const uint32_t op = stmt->m_opcode & 0x3FFFFFFFU;
-    if (op == kOpSetInventoryLeftTitle) {
+    if (op == kOpWseInvGetConfig) { // 4009: (<dst>, <key_str_or_sreg>, [default_val]) — unconditional
+        const int32_t strId      = (stmt->m_numOperands >= 2 && operandIntValues) ? operandIntValues[1] : 0;
+        const int32_t opType     = (stmt->m_numOperands >= 2 && operandTypes) ? operandTypes[1] : 0;
+        const int32_t defaultVal = (stmt->m_numOperands >= 3 && operandIntValues) ? operandIntValues[2] : 0;
+        const char* key = (stmt->m_numOperands >= 2) ? ResolveStringOperand(strId, opType) : "";
+        const int32_t val = GetConfigInt(g_config, key ? key : "", defaultVal);
+        ReturnOp(stmt, localVars, val);
+        return true;
+    }
+
+    if (op == kOpSetInventoryLeftTitle) { // 4008: (<string_id_or_sreg>) — list mode
         if (!g_config.use_list_inventory) {
             return g_origExecuteWse(stmt, localVars, operandValues, operandIntValues, operandTypes, contextFlags);
         }

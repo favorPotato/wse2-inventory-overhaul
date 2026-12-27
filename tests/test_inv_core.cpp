@@ -966,16 +966,23 @@ int TestConfigEdgeCases() {
         CHECK(ParseConfigKeyValueLine("enable_log = FALSE ; inline", 27, layer));
         CHECK(layer.has_enable_log && !layer.enable_log);
 
-        // Trailing junk after number MUST be rejected
+        // Trailing junk / non-integers MUST be rejected
         ConfigLayer bad{};
         CHECK(!ParseConfigKeyValueLine("use_list_inventory = 1abc", 25, bad));
         CHECK(!ParseConfigKeyValueLine("use_list_inventory = 0xyz", 25, bad));
         CHECK(!ParseConfigKeyValueLine("use_list_inventory =", 20, bad));
         CHECK(!ParseConfigKeyValueLine("not_a_kv_line", 13, bad));
-        CHECK(!ParseConfigKeyValueLine("unknown_key = 1", 15, bad));
+        CHECK(!ParseConfigKeyValueLine("unknown_str = Native", 20, bad));
+        CHECK(!ParseConfigKeyValueLine("unknown_float = 0.25", 20, bad));
         CHECK(!ParseConfigKeyValueLine("[global]", 8, bad));
         CHECK(!ParseConfigKeyValueLine("use_list_inventory = 111111111111111111111111111111111111", 57, bad));
         CHECK(!bad.has_use_list_inventory);
+        CHECK(bad.customInts.empty());
+
+        // Unknown valid integer key is captured into customInts (lowercased)
+        CHECK(ParseConfigKeyValueLine("Unknown_Key = 1", 15, bad));
+        CHECK(bad.customInts.size() == 1);
+        CHECK(bad.customInts.at("unknown_key") == 1);
     }
 
     // 2) ApplyConfigLayer & NormalizeConfig directly
@@ -1498,44 +1505,162 @@ int TestTroopLootTroop1539() {
     return 0;
 }
 
-int TestTriStateSpeedPenaltyConfig() {
-    ConfigLayer l{};
-    CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = false", 39, l));
-    CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 0);
-    CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = TrUe", 38, l));
-    CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 1);
-    CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 2", 35, l));
-    CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 2);
-    CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 0", 35, l));
-    CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 0);
-    CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 1", 35, l));
-    CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 1);
+int TestTriStateSpeedCustomIntsAndGetConfigInt() {
+    // 1) Tri-state disable_inventory_speed_penalty parsing: 0/1/2 + false/true + invalid rejection
+    {
+        ConfigLayer l{};
+        CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = false", 39, l));
+        CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 0);
+        CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = TrUe", 38, l));
+        CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 1);
+        CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 2", 35, l));
+        CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 2);
+        CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 0", 35, l));
+        CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 0);
+        CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 1", 35, l));
+        CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 1);
 
-    // Out-of-range & non-int values must be rejected without clobbering existing value
-    CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = -1", 36, l));
-    CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 3", 35, l));
-    CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 99", 36, l));
-    CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 1.5", 37, l));
-    CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = yes", 37, l));
-    CHECK(l.disable_inventory_speed_penalty == 1);
+        // Out-of-range & non-int values must be rejected without clobbering existing value or leaking to customInts
+        CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = -1", 36, l));
+        CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 3", 35, l));
+        CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 99", 36, l));
+        CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 1.5", 37, l));
+        CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = yes", 37, l));
+        CHECK(l.disable_inventory_speed_penalty == 1);
+        CHECK(l.customInts.empty());
 
-    // Invalid value in higher layer must NOT override valid value from lower layer
-    ConfigLayer modIni{}, wseGlobal{}, wseMod{};
-    CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 2", 35, modIni));
-    CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 5", 35, wseGlobal));
-    InvConfig cfg = ResolveConfig(modIni, wseGlobal, wseMod);
-    CHECK(cfg.disable_inventory_speed_penalty == 2);
+        // Invalid value in higher layer must NOT override valid value from lower layer
+        ConfigLayer modIni{}, wseGlobal{}, wseMod{};
+        CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 2", 35, modIni));
+        CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 5", 35, wseGlobal));
+        InvConfig cfg = ResolveConfig(modIni, wseGlobal, wseMod);
+        CHECK(cfg.disable_inventory_speed_penalty == 2);
 
-    // NormalizeConfig clamps direct out-of-range C++ assignments to 0
-    cfg.disable_inventory_speed_penalty = -1;
-    NormalizeConfig(cfg);
-    CHECK(cfg.disable_inventory_speed_penalty == 0);
-    cfg.disable_inventory_speed_penalty = 3;
-    NormalizeConfig(cfg);
-    CHECK(cfg.disable_inventory_speed_penalty == 0);
-    cfg.disable_inventory_speed_penalty = 2;
-    NormalizeConfig(cfg);
-    CHECK(cfg.disable_inventory_speed_penalty == 2);
+        // NormalizeConfig clamps direct out-of-range C++ assignments to 0
+        cfg.disable_inventory_speed_penalty = -1;
+        NormalizeConfig(cfg);
+        CHECK(cfg.disable_inventory_speed_penalty == 0);
+        cfg.disable_inventory_speed_penalty = 3;
+        NormalizeConfig(cfg);
+        CHECK(cfg.disable_inventory_speed_penalty == 0);
+        cfg.disable_inventory_speed_penalty = 2;
+        NormalizeConfig(cfg);
+        CHECK(cfg.disable_inventory_speed_penalty == 2);
+    }
+
+    // 2) 3-tier customInts merging (module.ini < [global] < [module:<ModDir>]) & non-int filtering
+    {
+        ConfigLayer modIni{};
+        // Native module.ini strings/floats/overflows silently skipped
+        CHECK(!ParseConfigKeyValueLine("module_name = Native", 20, modIni));
+        CHECK(!ParseConfigKeyValueLine("time_multiplier = 0.25", 22, modIni));
+        CHECK(!ParseConfigKeyValueLine("load_resource = textures_face_gen", 33, modIni));
+        CHECK(!ParseConfigKeyValueLine("hex_like = 0x10", 15, modIni));
+        CHECK(!ParseConfigKeyValueLine("too_big = 2147483648", 20, modIni));
+        CHECK(!ParseConfigKeyValueLine("too_small = -2147483649", 23, modIni));
+        CHECK(!ParseConfigKeyValueLine("bare_minus = -", 14, modIni));
+        CHECK(modIni.customInts.empty());
+
+        // Valid custom integer & boolean entries in module.ini
+        CHECK(ParseConfigKeyValueLine("Mod_Only_Key = 100", 18, modIni));
+        CHECK(ParseConfigKeyValueLine("inv_carry_pack_horse = 100", 26, modIni));
+        CHECK(ParseConfigKeyValueLine("Shared_Key = 10", 15, modIni));
+        CHECK(ParseConfigKeyValueLine("Override_All = 1", 16, modIni));
+        CHECK(ParseConfigKeyValueLine("Neg_Key = -42", 13, modIni));
+        CHECK(ParseConfigKeyValueLine("Plus_Key = +7", 13, modIni));
+        CHECK(ParseConfigKeyValueLine("Max_I32 = 2147483647", 20, modIni));
+        CHECK(ParseConfigKeyValueLine("Min_I32 = -2147483648", 21, modIni));
+        CHECK(ParseConfigKeyValueLine("Flag_True = true", 16, modIni));
+        CHECK(ParseConfigKeyValueLine("Flag_False = FALSE", 18, modIni));
+        // Duplicate key in same layer: last write wins
+        CHECK(ParseConfigKeyValueLine("mod_only_key = 123", 18, modIni));
+
+        const char* iniText =
+            "[global]\n"
+            "SHARED_KEY = 20\n"
+            "override_all = 2\n"
+            "global_only = 55\n"
+            "ignored_float = 3.14\n"
+            "ignored_text = hello world\n"
+            "disable_inventory_speed_penalty = 2\n"
+            "\n"
+            "[module:Other Mod]\n"
+            "override_all = 999\n"
+            "other_only = 777\n"
+            "\n"
+            "[module:Test Mod]\n"
+            "Override_All = 3\n"
+            "mod_override_only = -9\n";
+
+        ConfigLayer gLayer{}, mLayer{};
+        ParseWse2InvIniText(iniText, std::strlen(iniText), "Test Mod", gLayer, mLayer);
+
+        InvConfig cfg = ResolveConfig(modIni, gLayer, mLayer);
+        CHECK(cfg.disable_inventory_speed_penalty == 2);
+        CHECK(GetConfigInt(cfg, "mod_only_key") == 123);
+        CHECK(GetConfigInt(cfg, "MOD_ONLY_KEY") == 123);
+        CHECK(GetConfigInt(cfg, "inv_carry_pack_horse") == 100);
+        CHECK(GetConfigInt(cfg, "inv carry pack horse") == 100);
+        CHECK(GetConfigInt(cfg, "  INV CARRY PACK HORSE\t\r\n") == 100);
+        CHECK(GetConfigInt(cfg, "shared_key") == 20);
+        CHECK(GetConfigInt(cfg, "override_all") == 3);
+        CHECK(GetConfigInt(cfg, "global_only") == 55);
+        CHECK(GetConfigInt(cfg, "mod_override_only") == -9);
+        CHECK(GetConfigInt(cfg, "neg_key") == -42);
+        CHECK(GetConfigInt(cfg, "plus_key") == 7);
+        CHECK(GetConfigInt(cfg, "max_i32") == std::numeric_limits<int32_t>::max());
+        CHECK(GetConfigInt(cfg, "min_i32") == std::numeric_limits<int32_t>::min());
+        CHECK(GetConfigInt(cfg, "flag_true") == 1);
+        CHECK(GetConfigInt(cfg, "flag_false", 99) == 0);
+
+        // Skipped non-ints and other-module keys fall back to defaultVal
+        CHECK(GetConfigInt(cfg, "module_name", -5) == -5);
+        CHECK(GetConfigInt(cfg, "time_multiplier", 77) == 77);
+        CHECK(GetConfigInt(cfg, "ignored_float", 88) == 88);
+        CHECK(GetConfigInt(cfg, "ignored_text", 99) == 99);
+        CHECK(GetConfigInt(cfg, "other_only", 42) == 42);
+        CHECK(GetConfigInt(cfg, "missing_key") == 0);
+        CHECK(GetConfigInt(cfg, "", -1) == -1);
+        CHECK(GetConfigInt(cfg, "   \t\r\n  ", -7) == -7);
+    }
+
+    // 3) GetConfigInt precedence: normalized built-in switches always win over customInts
+    {
+        ConfigLayer gLayer{};
+        CHECK(ParseConfigKeyValueLine("enable_log = 1", 14, gLayer));
+        CHECK(ParseConfigKeyValueLine("use_list_inventory = 0", 22, gLayer));
+        CHECK(ParseConfigKeyValueLine("use_dynamic_inventory = 1", 25, gLayer));
+        CHECK(ParseConfigKeyValueLine("stack_consumables_by_unit = 1", 29, gLayer));
+        CHECK(ParseConfigKeyValueLine("can_stash_horses = 1", 20, gLayer));
+        CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 2", 35, gLayer));
+        InvConfig cfg = ResolveConfig({}, gLayer, {});
+
+        // Even if customInts were manually polluted with built-in names, built-in fields win
+        cfg.customInts["use_list_inventory"] = 0;
+        cfg.customInts["disable_inventory_speed_penalty"] = 99;
+
+        CHECK(GetConfigInt(cfg, "ENABLE_LOG", 0) == 1);
+        CHECK(GetConfigInt(cfg, "use_list_inventory", 0) == 1); // normalized from dynamic=1
+        CHECK(GetConfigInt(cfg, "Use_List Inventory", 0) == 1);
+        CHECK(GetConfigInt(cfg, "use_dynamic_inventory", 0) == 1);
+        CHECK(GetConfigInt(cfg, "use dynamic inventory", 0) == 1);
+        CHECK(GetConfigInt(cfg, "stack_consumables_by_unit", 0) == 1);
+        CHECK(GetConfigInt(cfg, "stack consumables by unit", 0) == 1);
+        CHECK(GetConfigInt(cfg, "can_stash_horses", 0) == 1);
+        CHECK(GetConfigInt(cfg, "  \tCan Stash Horses\r\n", 0) == 1);
+        CHECK(GetConfigInt(cfg, "Disable_Inventory_Speed_Penalty", 0) == 2);
+        CHECK(GetConfigInt(cfg, "  DISABLE INVENTORY SPEED PENALTY  ", 0) == 2);
+
+        // Coupled normalization: dynamic=0 forces stack_consumables_by_unit=0
+        ConfigLayer g2{};
+        CHECK(ParseConfigKeyValueLine("use_dynamic_inventory = 0", 25, g2));
+        CHECK(ParseConfigKeyValueLine("stack_consumables_by_unit = 1", 29, g2));
+        InvConfig cfg2 = ResolveConfig({}, g2, {});
+        CHECK(GetConfigInt(cfg2, "use_dynamic_inventory", 1) == 0);
+        CHECK(GetConfigInt(cfg2, "use dynamic inventory", 1) == 0);
+        CHECK(GetConfigInt(cfg2, "stack_consumables_by_unit", 1) == 0);
+        CHECK(GetConfigInt(cfg2, "stack consumables by unit", 1) == 0);
+    }
 
     ++g_passed;
     return 0;
@@ -1556,7 +1681,7 @@ int main() {
     if (TestMissionReplaceAmmoByte0Matching() != 0) return 1;
     if (TestOpcode1531Reg0And1539LootConstants() != 0) return 1;
     if (TestConfigEdgeCases() != 0) return 1;
-    if (TestTriStateSpeedPenaltyConfig() != 0) return 1;
+    if (TestTriStateSpeedCustomIntsAndGetConfigInt() != 0) return 1;
     if (TestOverflowAndBoundsSafety() != 0) return 1;
     if (TestMoveAndCopyEdgeCases() != 0) return 1;
     if (TestCompactAndSortScaleAndOrder() != 0) return 1;

@@ -209,6 +209,10 @@ bool TakeOneFromDynSlot(int32_t troopNo, int32_t invIdx, MbItem& outItem) {
 void InstallConfiguredFeatureHooks() {
     dyn_internal::HookInstallStats stats{};
 
+    // 0. Unconditional thin executeWSE dispatch (4009 always active; 4008/4010 gated on
+    //    use_list_inventory; 4000..4007 gated on use_dynamic_inventory).
+    stats.track("mbStatement::executeWSE", InstallWseOpcodeDispatchHook());
+
     // 1. Independent switch: can_stash_horses
     if (g_config.can_stash_horses) {
         static const uint8_t kPatched[11] = { 0x83, 0xfe, 0x01, 0xeb, 0x36, 0x83, 0x79, 0x08, 0x03, 0x75, 0x30 };
@@ -239,19 +243,16 @@ void InstallConfiguredFeatureHooks() {
 
     // 3. Independent Phase 2 & 3 List UI Takeover (runs on BOTH vanilla96 and dynamic modes)
     bool invOpenHooked = false;
-    bool wseExecHooked = false;
     bool unloadHooked  = false;
     if (g_config.use_list_inventory) {
         invOpenHooked = dyn_internal::InstallInvWindowOpenHook(stats);
         unloadHooked  = dyn_internal::InstallGameUnloadHook(stats);
         stats.track("Phase 2/3 List UI Hooks", InstallListUiHooks());
-        wseExecHooked = InstallWseOpcodeDispatchHook();
-        stats.track("mbStatement::executeWSE (4008)", wseExecHooked);
     }
 
     // 4. Strictly gated: when use_dynamic_inventory == 0, install ZERO dynamic storage/save/VM hooks.
     if (!g_config.use_dynamic_inventory) {
-        LogInfo("use_dynamic_inventory=0: bypassing all 34 dynamic storage/save/VM hooks (100%% vanilla m_items[96] & .sav). "
+        LogInfo("use_dynamic_inventory=0: bypassing all dynamic storage/save/vanilla-VM hooks (100%% vanilla m_items[96] & .sav). "
                 "Installed %d feature hook group(s), %d failed.", stats.ok, stats.fail);
         return;
     }
@@ -259,11 +260,8 @@ void InstallConfiguredFeatureHooks() {
     // Categories 1..4: Save/Load, Troop/Inventory, mbGame, Mission, Refill/Discharge
     dyn_internal::InstallDynamicTroopAndGameHooks(stats, invOpenHooked, unloadHooked);
 
-    // Category 5: Script VM Pre-Dispatch & Extended WSE Opcodes 4000..4008
+    // Category 5: Script VM Pre-Dispatch for vanilla inventory opcodes
     stats.track("mbStatement::execute (dynamic inv)", InstallDynamicVmExecuteHook());
-    if (!wseExecHooked) {
-        stats.track("mbStatement::executeWSE (4000..4008)", InstallWseOpcodeDispatchHook());
-    }
 
     LogInfo("Dynamic inventory hooks installed: %d OK, %d FAILED", stats.ok, stats.fail);
 }

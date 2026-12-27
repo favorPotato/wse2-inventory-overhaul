@@ -35,6 +35,17 @@ const char* TrimSpan(const char* p, const char* end, size_t& outLen) {
     return p;
 }
 
+std::string NormalizeConfigLookupKey(std::string_view s) {
+    std::string out;
+    out.reserve(s.size());
+    for (char c : s) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32);
+        else if (c == ' ') c = '_';
+        out.push_back(c);
+    }
+    return out;
+}
+
 bool ParseInt32Value(const char* val, size_t len, int32_t& outVal) {
     if (len == 0) return false;
     if (len == 4 && AsciiEqualsI(val, "true", 4)) { outVal = 1; return true; }
@@ -138,7 +149,9 @@ bool ParseConfigKeyValueLine(const char* rawLine, size_t rawLen, ConfigLayer& ou
         outLayer.disable_inventory_speed_penalty = ival;
         return true;
     }
-    return false;
+
+    outLayer.customInts[NormalizeConfigLookupKey(std::string_view(key, klen))] = ival;
+    return true;
 }
 
 void ParseWse2InvIniText(const char* text,
@@ -216,6 +229,9 @@ void ApplyConfigLayer(InvConfig& dst, const ConfigLayer& layer) {
     if (layer.has_stack_consumables_by_unit)       dst.stack_consumables_by_unit       = layer.stack_consumables_by_unit;
     if (layer.has_can_stash_horses)                dst.can_stash_horses                = layer.can_stash_horses;
     if (layer.has_disable_inventory_speed_penalty) dst.disable_inventory_speed_penalty = layer.disable_inventory_speed_penalty;
+    for (const auto& [k, v] : layer.customInts) {
+        dst.customInts[k] = v;
+    }
 }
 
 void NormalizeConfig(InvConfig& cfg) {
@@ -238,6 +254,29 @@ InvConfig ResolveConfig(const ConfigLayer& moduleIniLayer,
     ApplyConfigLayer(cfg, wse2ModuleLayer);
     NormalizeConfig(cfg);
     return cfg;
+}
+
+int32_t GetConfigInt(const InvConfig& cfg, std::string_view key, int32_t defaultVal) {
+    if (key.empty()) return defaultVal;
+
+    size_t trimmedLen = 0;
+    const char* trimmed = TrimSpan(key.data(), key.data() + key.size(), trimmedLen);
+    if (trimmedLen == 0) return defaultVal;
+
+    const std::string normKey = NormalizeConfigLookupKey(std::string_view(trimmed, trimmedLen));
+
+    if (normKey == "enable_log")                      return cfg.enable_log ? 1 : 0;
+    if (normKey == "use_list_inventory")              return cfg.use_list_inventory ? 1 : 0;
+    if (normKey == "use_dynamic_inventory")           return cfg.use_dynamic_inventory ? 1 : 0;
+    if (normKey == "stack_consumables_by_unit")       return cfg.stack_consumables_by_unit ? 1 : 0;
+    if (normKey == "can_stash_horses")                return cfg.can_stash_horses ? 1 : 0;
+    if (normKey == "disable_inventory_speed_penalty") return cfg.disable_inventory_speed_penalty;
+
+    const auto it = cfg.customInts.find(normKey);
+    if (it != cfg.customInts.end()) {
+        return it->second;
+    }
+    return defaultVal;
 }
 
 #ifdef _WIN32

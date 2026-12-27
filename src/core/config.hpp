@@ -3,10 +3,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 
 namespace wse2inv {
 
-// 5 orthogonal switches + diagnostic log toggle (all default to false/0).
+// 5 orthogonal switches + diagnostic log toggle (all default to false/0), plus
+// arbitrary custom integer keys merged across module.ini < [global] < [module:<ModDir>].
 // disable_inventory_speed_penalty:
 //   0 = vanilla (all parties incur cargo weight & spare horse speed modifiers)
 //   1 = bypass inventory speed scan for all parties
@@ -18,6 +21,8 @@ struct InvConfig {
     bool    stack_consumables_by_unit       = false;
     bool    can_stash_horses                = false;
     int32_t disable_inventory_speed_penalty = 0;
+
+    std::unordered_map<std::string, int32_t> customInts;
 };
 
 // Tracks which keys were explicitly present in a given INI layer so higher-priority
@@ -40,6 +45,8 @@ struct ConfigLayer {
 
     bool    has_disable_inventory_speed_penalty = false;
     int32_t disable_inventory_speed_penalty     = 0;
+
+    std::unordered_map<std::string, int32_t> customInts;
 };
 
 // Pure parsing & resolution functions (unit-testable on Linux host without Windows).
@@ -62,6 +69,11 @@ void NormalizeConfig(InvConfig& cfg);
 InvConfig ResolveConfig(const ConfigLayer& moduleIniLayer,
                         const ConfigLayer& wse2GlobalLayer,
                         const ConfigLayer& wse2ModuleLayer);
+
+// Queries effective integer config value after trimming surrounding ASCII whitespace,
+// lowercasing ASCII letters, and normalizing ' ' to '_': checks normalized built-in
+// switches first, then customInts, then defaultVal.
+int32_t GetConfigInt(const InvConfig& cfg, std::string_view key, int32_t defaultVal = 0);
 
 // Runtime global config instance
 extern InvConfig   g_config;

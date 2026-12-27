@@ -2,7 +2,7 @@
 
 `XINPUT1_3.dll` proxy plugin for **Mount & Blade: Warband — Warband Script Enhancer 2 (WSE2)**.
 
-Adds a Bannerlord-style 3-column list inventory UI, single-card equipment comparison tooltips, per-save item locking, full session rollback, and optional dynamic stacked inventory storage with VM opcodes `4000..4008`.
+Adds a Bannerlord-style 3-column list inventory UI, single-card equipment comparison tooltips, per-save item locking, full session rollback, and optional dynamic stacked inventory storage with VM opcodes `4000..4009`.
 
 ## Compatibility
 
@@ -18,7 +18,7 @@ Adds a Bannerlord-style 3-column list inventory UI, single-card equipment compar
 - **Grouping, quality borders & item locking**: 7-tier modifier border colors, visual stacking of identical items, a bottom docking area for items transferred during the current session, and per-save item locking that pins locked items to the top and excludes them from bulk transfers.
 - **Equipment comparison & character panel**: Single-card comparison tooltip against equipped armor, mount, or matching weapon subclass (click an equipped weapon slot to pin a comparison target), 9-slot paperdoll, 4-direction rotatable 3D character preview, and a 10-stat summary panel.
 - **Companion switching & transactional rollback**: Switch party companions outside battle (`Q` / `E`, header arrows, or dropdown; battle access disables companion switching and locks the mount slot). `Cancel` and `Reset` restore inventory, equipment, and merchant prices completely; `Done` locks out unaffordable trades and prompts confirmation before discarding items or selling when a merchant lacks gold.
-- **Optional engine extensions**: Dynamic stacked inventory storage, per-unit consumable stacking, horse stashing in chests, tri-state party inventory speed-penalty control, and VM opcodes `4000..4008`.
+- **Optional engine extensions**: Dynamic stacked inventory storage, per-unit consumable stacking, horse stashing in chests, tri-state party inventory speed-penalty control, and VM opcodes `4000..4009` (`4009` always active).
 - **11 languages**: Built-in localization for all 11 official WSE2 languages (`cns`, `cnt`, `cz`, `de`, `en`, `es`, `fr`, `hu`, `pl`, `ru`, `tr`).
 
 ## Save Files
@@ -118,7 +118,7 @@ uv run tests/run.py --exe <path/to/mb_warband_wse2_x64.exe>
 ## Documentation
 
 - [`CHANGELOG.md`](CHANGELOG.md) — Release history.
-- [`docs/modding-api.md`](docs/modding-api.md) — Feature switches, dynamic slot invariants, VM opcodes `4000..4008`, callbacks, and `.sav` V1 / `.sav.locks` specifications.
+- [`docs/modding-api.md`](docs/modding-api.md) — Feature switches, custom integer keys, dynamic slot invariants, VM opcodes `4000..4009`, callbacks, and `.sav` V1 / `.sav.locks` specifications.
 - [`docs/architecture.md`](docs/architecture.md) — Internal module boundaries, dual-track storage adapter, hook surface, DX9 atlas pipeline, porting workflow, and upstream WSE2 integration map.
 - [`docs/abi/`](docs/abi/) — Empirically verified WSE2 binary ABI references by version.
 

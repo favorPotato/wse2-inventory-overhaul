@@ -8,7 +8,7 @@ For repository overview and installation see [README.md](../README.md). For inte
 
 ## 1. Configuration Switches, Precedence & Coupling
 
-All built-in feature switches default to `0`. Boolean keys accept `0`/`1` or `false`/`true`; `disable_inventory_speed_penalty` is a tri-state integer (`0`/`1`/`2`).
+All built-in feature switches default to `0`. Boolean keys accept `0`/`1` or `false`/`true`; `disable_inventory_speed_penalty` is a tri-state integer (`0`/`1`/`2`). Additional custom integer keys may be defined in any INI tier and queried through opcode `4009`.
 
 ### 1.1 Keys
 
@@ -21,6 +21,7 @@ All built-in feature switches default to `0`. Boolean keys accept `0`/`1` or `fa
   - `1`: Bypass penalty for all parties.
   - `2`: Bypass penalty for the player's main party only (`party->m_no == game->mainPartyNo()`); AI parties keep their penalty.
 - `enable_log` (default `0`): Diagnostic logging switch. Writes `wse2_inv.log` next to `XINPUT1_3.dll` only when set to `1`.
+- **Custom integer keys**: Any other key whose value parses as a base-10 integer (or `true` = `1` / `false` = `0`) is retained in an ASCII case-insensitive integer map across the same 3-tier precedence for queries via opcode `4009` (`wse_inv_get_config`). Non-integer lines (floats, strings, trailing garbage) are silently skipped.
 
 ### 1.2 Three-Tier Precedence
 
@@ -48,16 +49,17 @@ enable_log = 0
 
 - Leading UTF-8 BOM (`0xEF 0xBB 0xBF`) is stripped.
 - `;` and `#` start full-line or inline comments.
-- Keys and section names are matched ASCII case-insensitively. Unknown keys and unrecognized sections are ignored.
+- Keys and section names are matched ASCII case-insensitively. Unknown sections are ignored; unknown keys with valid integer values (or `true` / `false`) are stored as custom integer keys readable via opcode `4009`, and all other unknown lines are ignored.
 - Boolean values accept `true` / `false` (case-insensitive) or a base-10 integer (`0` = `false`, any non-zero integer = `true`). Tri-state `disable_inventory_speed_penalty` accepts `0`, `1`, `2` (`false` -> `0`, `true` -> `1`); out-of-range integers (`< 0` or `> 2`) and values with trailing garbage are rejected during INI parsing so a malformed override does not clobber a valid lower-layer setting (`NormalizeConfig` resets out-of-range struct values to `0`).
 
 ### 1.4 Forced Coupling & Hook Isolation
 
 `NormalizeConfig` and `InstallConfiguredFeatureHooks` (in [src/core/config.cpp](../src/core/config.cpp)) enforce strict coupling and minimize the active hook surface:
 
+- **Opcode `4009` (`wse_inv_get_config`) is always available.** `InstallWseOpcodeDispatchHook()` is installed unconditionally and passes all non-plugin opcodes straight through to the original `mbStatement::executeWSE`.
 - **`use_dynamic_inventory = 1` forces `use_list_inventory = 1`**. The native fixed-grid UI cannot display arbitrary-length inventories or stacked quantities.
 - **`use_dynamic_inventory = 0` forces `stack_consumables_by_unit = 0`** and installs **zero** dynamic storage, `.sav` V1, or opcode `4000..4007` hooks. Troop storage and `.sav` serialization remain 100% vanilla `m_items[96]`.
-- When **`use_list_inventory = 1` and `use_dynamic_inventory = 0`**, only the list UI hooks, `.sav.locks` sidecar hooks, and a minimal `mbStatement::executeWSE` dispatcher for opcode `4008` are installed.
+- When **`use_list_inventory = 1` and `use_dynamic_inventory = 0`**, only the list UI hooks, `.sav.locks` sidecar hooks, and opcode `4008` are active (alongside unconditional `4009`).
 
 ### 1.5 Independent Switch Semantics
 
@@ -165,14 +167,15 @@ When `use_dynamic_inventory = 1`, [src/core/vm_opcodes.cpp](../src/core/vm_opcod
 
 ---
 
-## 4. New WSE2 Opcodes (`4000..4008`) & `header_operations.py`
+## 4. New WSE2 Opcodes (`4000..4009`) & `header_operations.py`
 
 ### 4.1 Activation Gates & Execution Traits
 
 - Opcodes **`4000..4007`** require `use_dynamic_inventory = 1`.
 - Opcode **`4008`** requires `use_list_inventory = 1` (therefore active when either `use_list_inventory = 1` or `use_dynamic_inventory = 1`).
-- **None** of `4000..4008` are `can_fail_operations`.
-- Only **`4000`** and **`4005`** are `lhs_operations` (writing operand 0).
+- Opcode **`4009`** is **unconditional** (active even when both `use_list_inventory = 0` and `use_dynamic_inventory = 0`).
+- **None** of `4000..4009` are `can_fail_operations`.
+- Only **`4000`**, **`4005`**, and **`4009`** are `lhs_operations` (writing operand 0).
 - Opcodes **`4002`** and **`4003`** write their return values to **`reg0`**.
 
 ### 4.2 Per-Opcode Specification
@@ -215,6 +218,14 @@ When `use_dynamic_inventory = 1`, [src/core/vm_opcodes.cpp](../src/core/vm_opcod
 9. **`4008` — `set_inventory_left_title` `(string_id_or_sreg)`**
    Active whenever `use_list_inventory = 1`. Overrides the left-pane header title immediately, including live mid-frame updates. Passing `""` clears the override. Automatically resets on inventory window close, `rglWindowManager::clear`, and `mbGame::unload`.
 
+10. **`4009` — `wse_inv_get_config` `(dst, key_str, [default_val])` [LHS]**
+    Unconditional (always active regardless of feature switches). Accepts either a `string_id` or `sreg` key name. Key lookup trims surrounding ASCII whitespace (`' '`, `'\t'`, `'\r'`, `'\n'`), is ASCII case-insensitive, and normalizes ASCII spaces (`' '`) to underscores (`'_'`) so `strings.txt` / `quick_strings.txt` keys (whose `_` the engine converts to spaces on load) match seamlessly. Lookup order:
+    1. Built-in normalized switches: `enable_log`, `use_list_inventory`, `use_dynamic_inventory`, `stack_consumables_by_unit`, `can_stash_horses` (`0`/`1`), and `disable_inventory_speed_penalty` (`0`/`1`/`2`).
+    2. Custom integer keys loaded across the 3-tier INI precedence (`<Module>/module.ini` < `wse2_inv.ini [global]` < `[module:<ModDir>]`).
+    3. `default_val` (defaults to `0` when omitted).
+
+    > Do not translate or localize config-key string IDs in `languages/*/game_strings.csv`; localized text replaces the key name at runtime and causes lookup to fall back to `default_val`.
+
 ### 4.3 `header_operations.py` Snippet
 
 ```python
@@ -228,10 +239,12 @@ troop_find_item_slot              = 4005 # (troop_find_item_slot, <destination>,
 change_screen_inventory_chest     = 4006 # (change_screen_inventory_chest, <chest_troop_id>),
 set_inventory_status_bar_text     = 4007 # (set_inventory_status_bar_text, <string_id_or_sreg>, [color_argb]),
 set_inventory_left_title          = 4008 # (set_inventory_left_title, <string_id_or_sreg>),
+wse_inv_get_config                = 4009 # (wse_inv_get_config, <destination>, <key_string_or_sreg>, [default_value]),
 
 lhs_operations += [
     troop_inventory_slot_get_quantity,
     troop_find_item_slot,
+    wse_inv_get_config,
 ]
 ```
 
