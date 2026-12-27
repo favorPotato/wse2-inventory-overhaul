@@ -125,19 +125,6 @@ size_t NextUtf8Boundary(const std::string& s, size_t pos) {
 
 } // namespace
 
-std::string TruncateUtf8Bytes(const std::string& s, size_t maxBytes) {
-    if (s.size() <= maxBytes) return s;
-    size_t best = 0;
-    size_t cur = 0;
-    while (cur < s.size()) {
-        const size_t next = NextUtf8Boundary(s, cur);
-        if (next > maxBytes) break;
-        best = next;
-        cur = next;
-    }
-    return s.substr(0, best);
-}
-
 std::string TruncateSingleLineWithEllipsis(const std::string& text, float maxWidth, const RglVector2& textSize) {
     if (text.empty() || maxWidth <= 0.002f) return text;
     if (MeasureTextWidth(text, textSize) <= maxWidth) return text;
@@ -228,39 +215,6 @@ float QueryModifierPriceFactor(uint8_t imod) {
     return mods ? mods[imod].priceFactor() : -1.0f;
 }
 
-std::string ReadClipboardUtf8() {
-    if (!g_gameBase) return std::string();
-    RglString out{};
-    using TakeFn = RglString*(*)(RglString*);
-    RglString* res = GamePtr<TakeFn>(rva::rglClipboardTake)(&out);
-    std::string text = (res && res->c_str()) ? std::string(res->c_str()) : std::string();
-    using DtorFn = void(*)(RglString*);
-    GamePtr<DtorFn>(rva::rglString_dtor)(&out);
-    return text;
-}
-
-std::string SanitizeSingleLinePaste(const std::string& raw) {
-    std::string out;
-    out.reserve(raw.size());
-    bool prevWasSpace = false;
-    for (size_t i = 0; i < raw.size(); ++i) {
-        const unsigned char c = static_cast<unsigned char>(raw[i]);
-        if (c == '\r' || c == '\n' || c == '\t') {
-            if (!out.empty() && !prevWasSpace) {
-                out.push_back(' ');
-                prevWasSpace = true;
-            }
-            continue;
-        }
-        if (c < 0x20U || c == 0x7FU) {
-            continue;
-        }
-        out.push_back(static_cast<char>(c));
-        prevWasSpace = (c == ' ');
-    }
-    return TrimSpaces(std::move(out));
-}
-
 // ===========================================================================
 // Safe RGL Text Mesh Building & Ink-Bounds Alignment
 // ===========================================================================
@@ -272,7 +226,7 @@ void SetWidgetTextSafe(RglWidget* wgt, const std::string& text) {
     const RglVector2 textSize  = wgt->textSize();
     const RglVector2 textPos   = wgt->textPosition();
 
-    // Prevent rglFont::addCharQuad (0x2b0aaf) from clipping leading/trailing glyphs whose
+    // Prevent rglFont::addCharQuad from clipping leading/trailing glyphs whose
     // preshift < padding (e.g. Warband cns digits 0/2/3/4/6/7/8/9): build via updateTextMesh
     // with bit 16 (0.25*textSize.x inner margin, bypassing setText's outline material swap)
     // and shift the resulting mesh back by -pad for 0px visual drift.
@@ -290,7 +244,7 @@ void SetWidgetTextSafe(RglWidget* wgt, const std::string& text) {
         const float pad = 0.25f * textSize.x;
         const float widthExpand = ((origFlags & kTextFlagRightAlign) != 0U) ? (4.0f * pad) : (2.0f * pad);
         using AssignCstrFn = RglString*(*)(RglString*, const char*);
-        GamePtr<AssignCstrFn>(rva::rglString_assignCstr)(&wgt->field<RglString>(0x1e0), text.c_str());
+        GamePtr<AssignCstrFn>(rva::rglString_assignCstr)(&wgt->textRef(), text.c_str());
 
         wgt->textFlags() = origFlags | kTextFlagSideMargin;
         wgt->field<RglVector2>(0x164) = RglVector2{savedUr.x + widthExpand, savedUr.y};

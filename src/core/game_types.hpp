@@ -54,7 +54,7 @@ constexpr uint8_t kDamageTypeCut       = 0;
 constexpr uint8_t kDamageTypePierce    = 1;
 constexpr uint8_t kDamageTypeBlunt     = 2;
 
-// 0-based verified skill indices in g_skills (0x678ae0, stride 0xE0)
+// 0-based verified skill indices in g_skills (stride 0xE0)
 constexpr int32_t kSkillTrade          = 0;
 constexpr int32_t kSkillInvManagement  = 12;
 constexpr int32_t kSkillRiding         = 24;
@@ -115,7 +115,7 @@ struct MbTroopEquipment {
 };
 static_assert(sizeof(MbTroopEquipment) == 0x50, "MbTroopEquipment must be 0x50 bytes");
 
-// Exact 0x48-byte rglString (WSE2 v1.1.5.8 x64)
+// Exact 0x48-byte rglString (WSE2 x64)
 struct RglString {
     int32_t  m_unk0;           // +0x00
     uint32_t m_pad04;          // +0x04
@@ -142,7 +142,7 @@ struct MbStatement {
 };
 static_assert(sizeof(MbStatement) == 0x110, "MbStatement must be 0x110 bytes");
 
-// Exact 0x98-byte mbItemModifier accessor view (g_itemModifiers @ 0x6b1e60)
+// Exact 0x98-byte mbItemModifier accessor view (g_itemModifiers)
 struct MbItemModifier {
     static constexpr size_t kStride = 0x98;
     uint8_t raw[kStride];
@@ -152,9 +152,9 @@ struct MbItemModifier {
 };
 static_assert(sizeof(MbItemModifier) == 0x98, "MbItemModifier must be 0x98 bytes");
 
-// Exact 0x750-byte mbItemKind accessor view
+// Exact 0x770-byte mbItemKind accessor view
 struct MbItemKind {
-    static constexpr size_t kStride = 0x750;
+    static constexpr size_t kStride = 0x770;
     uint8_t raw[kStride];
 
     const RglString& pluralName() const { return *reinterpret_cast<const RglString*>(raw + 0x000); }
@@ -184,7 +184,7 @@ struct MbItemKind {
     static int32_t decodeDamageVal(int32_t rawDmg) { return rawDmg & 0xFF; }
     static uint8_t decodeDamageType(int32_t rawDmg) { return static_cast<uint8_t>((rawDmg >> 8) & 3); }
 };
-static_assert(sizeof(MbItemKind) == 0x750, "MbItemKind must be 0x750 bytes");
+static_assert(sizeof(MbItemKind) == 0x770, "MbItemKind must be 0x770 bytes");
 
 // Exact 0xa28-byte mbTroop accessor view
 struct MbTroop {
@@ -215,7 +215,7 @@ struct MbTroop {
 };
 static_assert(sizeof(MbTroop) == 0xa28, "MbTroop must be 0xa28 bytes");
 
-// Exact 0x1c-byte mbPartyStack (verified from mbInventoryWindow::open @ 0x10a8b0)
+// Exact 0x1c-byte mbPartyStack
 struct MbPartyStack {
     int32_t  m_numTroops;      // +0x00
     int32_t  m_troopNo;        // +0x04
@@ -229,7 +229,7 @@ struct MbPartyStack {
 };
 static_assert(sizeof(MbPartyStack) == 0x1c, "MbPartyStack must be 0x1c bytes");
 
-// Partial mbParty accessor view (verified @ 0x10a889: stride 0x5810)
+// Partial mbParty accessor view (stride 0x5810)
 struct MbParty {
     static constexpr size_t kStride = 0x5810;
     template <typename T>
@@ -253,10 +253,10 @@ struct MbGame {
     int32_t  playerTroopNo() const { return field<int32_t>(0x42c); }
     int32_t  tempTroopNo() const { return field<int32_t>(0x430); }
     void*    partiesHashVector() { return reinterpret_cast<uint8_t*>(this) + 0x4f8; }
-    MbTroop* troops() const { return field<MbTroop*>(0x13e30); }
-    int32_t  numTroops() const { return field<int32_t>(0x13e38); }
-    float    merchantQuality() const { return field<float>(0x13e5c); }
-    int32_t  lootTroopNo() const { return field<int32_t>(0x13f98); }
+    MbTroop* troops() const { return field<MbTroop*>(0x13e70); }
+    int32_t  numTroops() const { return field<int32_t>(0x13e78); }
+    float    merchantQuality() const { return field<float>(0x13e9c); }
+    int32_t  lootTroopNo() const { return field<int32_t>(0x13fd8); }
 
     MbTroop* getTroopSafe(int32_t troopNo) const {
         MbTroop* arr = troops();
@@ -341,7 +341,7 @@ constexpr uint32_t kTextFlagVerticalCenter = 0x00001000U;
 constexpr uint32_t kTextFlagSingleLine     = 0x00004000U;
 constexpr uint32_t kTextFlagSideMargin     = 0x00010000U; // rglFont::makeTextMesh 0.25*textSize.x inner margin (tf_with_outline)
 
-// Verified rglWidget view (runtime size 0x278)
+// Verified rglWidget view (runtime size 0x288)
 struct RglWidget {
     void** vtbl;
 
@@ -358,24 +358,25 @@ struct RglWidget {
     const RglVector2&   lowerLeft() const { return field<RglVector2>(0x16c); }
     uint32_t&           flags() { return field<uint32_t>(0x174); } // bit0=hidden, bit1=disabled
     RglMesh**           meshes() { return &field<RglMesh*>(0x178); }
-    bool*               meshesInUse() { return &field<bool>(0x1c8); }
-    bool                highlighted() const { return field<bool>(0x1d2); }
-    const RglString&    textRef() const { return field<RglString>(0x1e0); }
-    RglVector2&         textPosition() { return field<RglVector2>(0x228); }
-    const RglVector2&   textPosition() const { return field<RglVector2>(0x228); }
-    RglVector2&         textSize() { return field<RglVector2>(0x230); }
-    const RglVector2&   textSize() const { return field<RglVector2>(0x230); }
-    uint32_t&           textFlags() { return field<uint32_t>(0x23c); }
-    uint32_t            textFlags() const { return field<uint32_t>(0x23c); }
-    uint32_t&           textColor() { return field<uint32_t>(0x240); }
-    uint32_t&           textHighlightColor() { return field<uint32_t>(0x244); }
-    int32_t&            intValue() { return field<int32_t>(0x258); }
-    int32_t&            intValueMin() { return field<int32_t>(0x25c); }
-    int32_t&            intValueMax() { return field<int32_t>(0x260); }
-    float&              floatValue() { return field<float>(0x264); }
-    float&              floatValueMin() { return field<float>(0x268); }
-    float&              floatValueMax() { return field<float>(0x26c); }
-    float&              zOffset() { return field<float>(0x270); }
+    bool*               meshesInUse() { return &field<bool>(0x1d0); }
+    bool                highlighted() const { return field<bool>(0x1db); }
+    RglString&          textRef() { return field<RglString>(0x1e8); }
+    const RglString&    textRef() const { return field<RglString>(0x1e8); }
+    RglVector2&         textPosition() { return field<RglVector2>(0x230); }
+    const RglVector2&   textPosition() const { return field<RglVector2>(0x230); }
+    RglVector2&         textSize() { return field<RglVector2>(0x23c); }
+    const RglVector2&   textSize() const { return field<RglVector2>(0x23c); }
+    uint32_t&           textFlags() { return field<uint32_t>(0x248); }
+    uint32_t            textFlags() const { return field<uint32_t>(0x248); }
+    uint32_t&           textColor() { return field<uint32_t>(0x24c); }
+    uint32_t&           textHighlightColor() { return field<uint32_t>(0x250); }
+    int32_t&            intValue() { return field<int32_t>(0x268); }
+    int32_t&            intValueMin() { return field<int32_t>(0x26c); }
+    int32_t&            intValueMax() { return field<int32_t>(0x270); }
+    float&              floatValue() { return field<float>(0x274); }
+    float&              floatValueMin() { return field<float>(0x278); }
+    float&              floatValueMax() { return field<float>(0x27c); }
+    float&              zOffset() { return field<float>(0x280); }
 
     bool isHidden() const { return (field<uint32_t>(0x174) & 1U) != 0; }
     bool isDisabled() const { return (field<uint32_t>(0x174) & 2U) != 0; }
@@ -453,109 +454,109 @@ struct RglWidget {
     }
     void setTextColor(uint32_t argb) {
         using Fn = void(*)(RglWidget*, uint32_t);
-        reinterpret_cast<Fn>(vtbl[0x180 / 8])(this, argb);
+        reinterpret_cast<Fn>(vtbl[0x188 / 8])(this, argb);
     }
     void setTextHighlightColor(uint32_t argb) {
         using Fn = void(*)(RglWidget*, uint32_t);
-        reinterpret_cast<Fn>(vtbl[0x188 / 8])(this, argb);
+        reinterpret_cast<Fn>(vtbl[0x190 / 8])(this, argb);
     }
     void setText(const RglString& s) {
-        // Verified @ 0x33a980: returns RglVector2 via MSVC x64 hidden sret pointer in rdx!
+        // Returns RglVector2 via MSVC x64 hidden sret pointer in rdx.
         RglVector2 out{};
         using Fn = RglVector2*(*)(RglWidget*, RglVector2*, const RglString*);
-        (void)reinterpret_cast<Fn>(vtbl[0x198 / 8])(this, &out, &s);
+        (void)reinterpret_cast<Fn>(vtbl[0x1a0 / 8])(this, &out, &s);
     }
     void hide() {
         using Fn = void(*)(RglWidget*);
-        reinterpret_cast<Fn>(vtbl[0x1b8 / 8])(this);
+        reinterpret_cast<Fn>(vtbl[0x1c0 / 8])(this);
     }
     void show() {
         using Fn = void(*)(RglWidget*);
-        reinterpret_cast<Fn>(vtbl[0x1c0 / 8])(this);
+        reinterpret_cast<Fn>(vtbl[0x1c8 / 8])(this);
     }
     void disable() {
         using Fn = void(*)(RglWidget*);
-        reinterpret_cast<Fn>(vtbl[0x1c8 / 8])(this);
+        reinterpret_cast<Fn>(vtbl[0x1d0 / 8])(this);
     }
     void enable() {
         using Fn = void(*)(RglWidget*);
-        reinterpret_cast<Fn>(vtbl[0x1d0 / 8])(this);
+        reinterpret_cast<Fn>(vtbl[0x1d8 / 8])(this);
     }
     void setPosition(const RglVector2& pos) {
         using Fn = void(*)(RglWidget*, const RglVector2*);
-        reinterpret_cast<Fn>(vtbl[0x1f0 / 8])(this, &pos);
+        reinterpret_cast<Fn>(vtbl[0x1f8 / 8])(this, &pos);
     }
     void setScale(const RglVector2& sc) {
         using Fn = void(*)(RglWidget*, const RglVector2*);
-        reinterpret_cast<Fn>(vtbl[0x1f8 / 8])(this, &sc);
+        reinterpret_cast<Fn>(vtbl[0x200 / 8])(this, &sc);
     }
     void setColorAlpha(uint32_t argb) {
         using Fn = void(*)(RglWidget*, uint32_t);
-        reinterpret_cast<Fn>(vtbl[0x200 / 8])(this, argb);
+        reinterpret_cast<Fn>(vtbl[0x208 / 8])(this, argb);
     }
     void setColor(uint32_t rgb) {
         using Fn = void(*)(RglWidget*, uint32_t);
-        reinterpret_cast<Fn>(vtbl[0x208 / 8])(this, rgb);
+        reinterpret_cast<Fn>(vtbl[0x210 / 8])(this, rgb);
     }
     void setAlpha(uint32_t a) {
         using Fn = void(*)(RglWidget*, uint32_t);
-        reinterpret_cast<Fn>(vtbl[0x210 / 8])(this, a);
+        reinterpret_cast<Fn>(vtbl[0x218 / 8])(this, a);
     }
 };
 
 struct RglContainerWidget : RglWidget {
-    RglWidget** childrenBegin() const { return field<RglWidget**>(0x2c0); }
-    RglWidget** childrenEnd() const { return field<RglWidget**>(0x2c8); }
+    RglWidget** childrenBegin() const { return field<RglWidget**>(0x2d0); }
+    RglWidget** childrenEnd() const { return field<RglWidget**>(0x2d8); }
 
     void clearChildren() {
         using Fn = void(*)(RglContainerWidget*);
-        reinterpret_cast<Fn>(vtbl[0x230 / 8])(this);
+        reinterpret_cast<Fn>(vtbl[0x238 / 8])(this);
     }
     void addChild(RglWidget* child) {
         using Fn = void(*)(RglContainerWidget*, RglWidget*);
-        reinterpret_cast<Fn>(vtbl[0x238 / 8])(this, child);
+        reinterpret_cast<Fn>(vtbl[0x240 / 8])(this, child);
     }
     void removeChild(RglWidget* child, bool destroy = false) {
         using Fn = void(*)(RglContainerWidget*, RglWidget*, bool);
-        reinterpret_cast<Fn>(vtbl[0x248 / 8])(this, child, destroy);
+        reinterpret_cast<Fn>(vtbl[0x250 / 8])(this, child, destroy);
     }
 };
 
 struct RglScrollbarWidget : RglWidget {
-    int32_t direction() const { return field<int32_t>(0x430); }     // 0=horiz, 1=vert
-    float   handleLength() const { return field<float>(0x434); }    // m_range (updated by setHandleSize)
-    float   handleRatio() const { return field<float>(0x438); }     // m_handleSize
+    int32_t direction() const { return field<int32_t>(0x440); }     // 0=horiz, 1=vert
+    float   handleLength() const { return field<float>(0x444); }    // m_range (updated by setHandleSize)
+    float   handleRatio() const { return field<float>(0x448); }     // m_handleSize
 
     void setHandleSize(float s) {
         using Fn = void(*)(RglScrollbarWidget*, float);
-        reinterpret_cast<Fn>(vtbl[0x230 / 8])(this, s);
+        reinterpret_cast<Fn>(vtbl[0x238 / 8])(this, s);
     }
 };
 
 struct RglScrollableWidget : RglContainerWidget {
-    RglScrollbarWidget* vScrollbar() const { return field<RglScrollbarWidget*>(0x780); }
-    RglContainerWidget* scrollPlate() const { return field<RglContainerWidget*>(0x790); }
+    RglScrollbarWidget* vScrollbar() const { return field<RglScrollbarWidget*>(0x790); }
+    RglContainerWidget* scrollPlate() const { return field<RglContainerWidget*>(0x7a0); }
 };
 
 struct RglSliderWidget : RglWidget {
-    float& range() { return field<float>(0x27c); }
+    float& range() { return field<float>(0x28c); }
 };
 
 struct RglTextBoxWidget : RglWidget {
-    bool&    mouseInside() { return field<bool>(0x290); }
-    bool&    focused() { return field<bool>(0x291); }
-    bool&    clearOnFirstClick() { return field<bool>(0x292); }
-    int32_t& maxLength() { return field<int32_t>(0x294); }
-    bool&    isNumeric() { return field<bool>(0x298); }
+    bool&    mouseInside() { return field<bool>(0x2a0); }
+    bool&    focused() { return field<bool>(0x2a1); }
+    bool&    clearOnFirstClick() { return field<bool>(0x2a2); }
+    int32_t& maxLength() { return field<int32_t>(0x2a4); }
+    bool&    isNumeric() { return field<bool>(0x2a8); }
 };
 
 struct RglSimpleButtonWidget : RglWidget {
-    int32_t& buttonState() { return field<int32_t>(0x278); }
-    bool&    isDown() { return field<bool>(0x280); }
-    int32_t& buttonFlags() { return field<int32_t>(0x284); }
+    int32_t& buttonState() { return field<int32_t>(0x288); }
+    bool&    isDown() { return field<bool>(0x290); }
+    int32_t& buttonFlags() { return field<int32_t>(0x294); }
 };
 
-// Verified rglWindowManager view (@ 0x661630, size 0xedc0)
+// Verified rglWindowManager view (size 0xf6c0)
 struct RglWindowManager {
     template <typename T>
     T& field(size_t off) { return *reinterpret_cast<T*>(reinterpret_cast<uint8_t*>(this) + off); }
@@ -583,7 +584,7 @@ struct RglWindowManager {
     int32_t    scrollAmount() const { return field<int32_t>(0x34b4); }
 };
 
-// Verified rglInputManager view (@ 0x67afa0, size 0xca0)
+// Verified rglInputManager view (size 0xca0)
 struct RglInputManager {
     template <typename T>
     T& field(size_t off) { return *reinterpret_cast<T*>(reinterpret_cast<uint8_t*>(this) + off); }
@@ -628,7 +629,7 @@ struct MbInventoryWindow {
     int32_t&               mode() { return field<int32_t>(0x0008); }
     int32_t&               object2() { return field<int32_t>(0x0010); }
     int32_t&               otherTroopNo() { return field<int32_t>(0x0014); }
-    int32_t&               sourceWindowNo() { return field<int32_t>(0x0018); } // Verified @ 0x10b537!
+    int32_t&               sourceWindowNo() { return field<int32_t>(0x0018); }
     RglContainerWidget*&   invGridWidget(int idx) { return field<RglContainerWidget*>(0x0068 + idx * 8); }
     RglScrollableWidget*&  scrollableWidget(int idx) { return field<RglScrollableWidget*>(0x0078 + idx * 8); }
     RglContainerWidget*&   equipGridWidget(int idx) { return field<RglContainerWidget*>(0x0088 + idx * 8); }
@@ -690,7 +691,7 @@ struct MbScriptManager {
     int32_t   m_numScripts;    // +0x08
 };
 
-// rglStream virtual call helpers (matches WSE2 1.1.5.8 vtable offsets)
+// rglStream virtual call helpers
 struct RglStream {
     void** vtbl;
 

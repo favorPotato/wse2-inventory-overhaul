@@ -562,13 +562,10 @@ std::string PadTrailingCjk(std::string s);
 std::string NormalizeFooterColon(const std::string& raw);
 std::string GetTroopDisplayName(const MbTroop* troop);
 float       MeasureTextWidth(const std::string& text, const RglVector2& textSize);
-std::string TruncateUtf8Bytes(const std::string& s, size_t maxBytes);
 std::string TruncateSingleLineWithEllipsis(const std::string& text, float maxWidth, const RglVector2& textSize);
 std::string WrapTextTwoLinesWithEllipsis(const std::string& text, float maxWidth, const RglVector2& textSize, bool& outTwoLines);
 uint32_t    GetModifierTierBorderColor(ModifierTier tier);
 float       QueryModifierPriceFactor(uint8_t imod);
-std::string ReadClipboardUtf8();
-std::string SanitizeSingleLinePaste(const std::string& raw);
 
 void  SetWidgetTextSafe(RglWidget* wgt, const std::string& text);
 void  FitSingleLineTextToWidget(RglWidget* wgt, const std::string& text,

@@ -9,7 +9,7 @@ namespace wse2inv {
 int32_t ComputeVanillaTroopCapacity(const MbTroop* troop) {
     if (!troop) return 0;
     if (!troop->isHero()) {
-        return 90; // Exact WSE2 1.1.5.8 non-hero constant (0x5a @ 0x24e72b)
+        return 90; // Vanilla WSE2 non-hero constant (0x5a)
     }
     int32_t skl = troop->skillLevel(kSkillInvManagement);
     int32_t maxSkl = 10;
@@ -18,8 +18,7 @@ int32_t ComputeVanillaTroopCapacity(const MbTroop* troop) {
         if (maxSkl < 0) maxSkl = 0;
     }
     if (skl > maxSkl) skl = maxSkl;
-    // Exact WSE2 1.1.5.8 switch @ 0x24e6ce..0x24e725:
-    // skl 0..9 -> 30 + 6*skl (30..84); skl >= 10 -> 96 (0x60)
+    // Vanilla WSE2 switch: skl 0..9 -> 30 + 6*skl (30..84); skl >= 10 -> 96 (0x60)
     if (skl >= 10) return kVanillaMaxInvSlots;
     return 30 + 6 * skl;
 }

@@ -59,7 +59,7 @@ RglContainerWidget* HookCreateInventoryGridWidget(MbInventoryWindow* win, int32_
     if (!g_config.use_list_inventory) {
         return g_origCreateInvGrid ? g_origCreateInvGrid(win, gridIdx) : nullptr;
     }
-    void* raw = EngineNew(0x2e0);
+    void* raw = EngineNew(0x2f0);
     if (!raw) {
         return g_origCreateInvGrid ? g_origCreateInvGrid(win, gridIdx) : nullptr;
     }

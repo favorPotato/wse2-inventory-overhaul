@@ -136,7 +136,7 @@ def verify_prologues(exe_path: Path, rva_hpp: Path | None = None) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Verify src/core/rva.hpp hook/patch prologues against a WSE2 1.1.5.8 x64 executable.",
+        description="Verify src/core/rva.hpp hook/patch prologues against a WSE2 x64 executable.",
         epilog="Provide the executable via --exe <path>, positional <path>, or the WSE2_EXE environment variable.",
     )
     parser.add_argument(

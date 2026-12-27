@@ -122,7 +122,7 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
         CloseBatchDrawer(pane);
     }
 
-    // 3. Search clear 'x' button & Search box live text + Ctrl+V paste + Esc blur-first
+    // 3. Search clear 'x' button & Search box live text + Esc blur-first
     if (!overHelp && pane.searchClearBtn && pane.searchClearBtn->checkState(kWidgetStateTriggered)) {
         pane.searchText.clear();
         pane.scrollTop = 0;
@@ -156,16 +156,6 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
             if (pane.searchText.empty() && !focused) pane.searchHint->show();
             else pane.searchHint->hide();
         }
-        bool rebuiltSearchMesh = false;
-        if (focused && ctrlDown && input->keyClicked(kKeyV)) {
-            const std::string clip = SanitizeSingleLinePaste(ReadClipboardUtf8());
-            if (!clip.empty()) {
-                const std::string merged = TruncateUtf8Bytes(
-                    std::string(pane.searchBox->textRef().c_str()) + clip, 48U);
-                SetWidgetTextSafe(pane.searchBox, merged);
-                rebuiltSearchMesh = true;
-            }
-        }
         if (hadSearchFocus && input->keyClicked(kKeyEsc)) {
             if (focused) {
                 pane.searchBox->loseFocus();
@@ -181,11 +171,6 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
             pane.searchText = curTxt;
             pane.scrollTop = 0;
             CloseBatchDrawer(pane);
-            if (!rebuiltSearchMesh) {
-                // Rebuild text mesh with margin protection so typed leading digits (e.g. '2', '8')
-                // are not left-clipped by rglFont::addCharQuad before rendering this frame.
-                SetWidgetTextSafe(pane.searchBox, curTxt);
-            }
             st.dirtyRefresh = true;
         }
         pane.prevSearchFocus = focused;
