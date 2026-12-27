@@ -18,7 +18,7 @@ Adds a Bannerlord-style 3-column list inventory UI, single-card equipment compar
 - **Grouping, quality borders & item locking**: 7-tier modifier border colors, visual stacking of identical items, a bottom docking area for items transferred during the current session, and per-save item locking that pins locked items to the top and excludes them from bulk transfers.
 - **Equipment comparison & character panel**: Single-card comparison tooltip against equipped armor, mount, or matching weapon subclass (click an equipped weapon slot to pin a comparison target), 9-slot paperdoll, 4-direction rotatable 3D character preview, and a 10-stat summary panel.
 - **Companion switching & transactional rollback**: Switch party companions outside battle (`Q` / `E`, header arrows, or dropdown; battle access disables companion switching and locks the mount slot). `Cancel` and `Reset` restore inventory, equipment, and merchant prices completely; `Done` locks out unaffordable trades and prompts confirmation before discarding items or selling when a merchant lacks gold.
-- **Optional engine extensions**: Dynamic stacked inventory storage, per-unit consumable stacking, horse stashing in chests, party inventory speed-penalty bypass, and VM opcodes `4000..4008`.
+- **Optional engine extensions**: Dynamic stacked inventory storage, per-unit consumable stacking, horse stashing in chests, tri-state party inventory speed-penalty control, and VM opcodes `4000..4008`.
 - **11 languages**: Built-in localization for all 11 official WSE2 languages (`cns`, `cnt`, `cz`, `de`, `en`, `es`, `fr`, `hu`, `pl`, `ru`, `tr`).
 
 ## Save Files
@@ -66,7 +66,7 @@ For exact mod contracts, VM opcodes, and callbacks, see [docs/modding-api.md](do
 | `use_dynamic_inventory` | `0` | Enables dynamic stacked inventory storage, variable-length `.sav` format, and VM opcodes `4000..4007`. |
 | `stack_consumables_by_unit` | `0` | Stacks consumable items by individual unit (requires `use_dynamic_inventory = 1`). |
 | `can_stash_horses` | `0` | Allows stashing and retrieving horses in chest containers. |
-| `disable_inventory_speed_penalty` | `0` | Bypasses vanilla inventory goods-weight and spare-horse map speed penalties across all parties. |
+| `disable_inventory_speed_penalty` | `0` | Inventory speed penalty mode: `0` = all parties, `1` = bypass all, `2` = bypass player main party only. |
 
 ### Example `wse2_inv.ini`
 

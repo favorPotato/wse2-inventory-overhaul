@@ -220,8 +220,8 @@ void InstallConfiguredFeatureHooks() {
         if (ok) LogInfo("[OK] can_stash_horses enabled");
     }
 
-    // 2. Independent switch: disable_inventory_speed_penalty (OR dynamic speed scan)
-    if (g_config.disable_inventory_speed_penalty) {
+    // 2. Independent switch: disable_inventory_speed_penalty (0=vanilla, 1=bypass all, 2=bypass main party)
+    if (g_config.disable_inventory_speed_penalty == 1) {
         const bool ok = InstallMidPatchJump("mbParty::calculateSpeed(skip)",
                                             rva::mbParty_calculateSpeed_invLoop,
                                             prolog::mbParty_calculateSpeed_invLoop,
@@ -229,9 +229,12 @@ void InstallConfiguredFeatureHooks() {
                                             19,
                                             g_gameBase + rva::mbParty_calculateSpeed_invResume);
         stats.track("disable_inventory_speed_penalty", ok);
-        if (ok) LogInfo("[OK] disable_inventory_speed_penalty enabled (skipping tf_hero inventory scan)");
-    } else if (g_config.use_dynamic_inventory) {
-        dyn_internal::InstallDynamicCalcSpeedMidHook(stats);
+        if (ok) LogInfo("[OK] disable_inventory_speed_penalty=1 enabled (skipping all parties)");
+    } else if (g_config.disable_inventory_speed_penalty == 2 || g_config.use_dynamic_inventory) {
+        dyn_internal::InstallCalcSpeedMidHook(stats);
+        if (g_config.disable_inventory_speed_penalty == 2) {
+            LogInfo("[OK] disable_inventory_speed_penalty=2 enabled (skipping player main party only)");
+        }
     }
 
     // 3. Independent Phase 2 & 3 List UI Takeover (runs on BOTH vanilla96 and dynamic modes)

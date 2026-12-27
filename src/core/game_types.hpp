@@ -237,6 +237,7 @@ struct MbParty {
     template <typename T>
     const T& field(size_t off) const { return *reinterpret_cast<const T*>(reinterpret_cast<const uint8_t*>(this) + off); }
 
+    int32_t             no() const { return field<int32_t>(0x00c); }
     const MbPartyStack* stacks() const { return field<const MbPartyStack*>(0x160); }
     int32_t             numStacks() const { return field<int32_t>(0x178); }
 };

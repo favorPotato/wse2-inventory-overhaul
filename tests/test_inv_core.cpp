@@ -194,7 +194,7 @@ int TestConfigResolutionAndCoupling() {
         CHECK(!cfg.use_dynamic_inventory);
         CHECK(!cfg.stack_consumables_by_unit);
         CHECK(!cfg.can_stash_horses);
-        CHECK(!cfg.disable_inventory_speed_penalty);
+        CHECK(cfg.disable_inventory_speed_penalty == 0);
     }
 
     // 2) Priority: module.ini < [global] < [module:<name>]
@@ -225,7 +225,7 @@ int TestConfigResolutionAndCoupling() {
         CHECK(cfg.use_list_inventory == true);             // auto-enabled by dynamic=1
         CHECK(cfg.stack_consumables_by_unit == true);      // inherited from [global]
         CHECK(cfg.can_stash_horses == true);               // inherited from module.ini
-        CHECK(cfg.disable_inventory_speed_penalty == false); // overridden by [module:...]
+        CHECK(cfg.disable_inventory_speed_penalty == 0);   // overridden by [module:...]
     }
 
     // 3) Coupling: use_dynamic_inventory == 0 forces stack_consumables_by_unit = 0
@@ -1498,6 +1498,49 @@ int TestTroopLootTroop1539() {
     return 0;
 }
 
+int TestTriStateSpeedPenaltyConfig() {
+    ConfigLayer l{};
+    CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = false", 39, l));
+    CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 0);
+    CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = TrUe", 38, l));
+    CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 1);
+    CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 2", 35, l));
+    CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 2);
+    CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 0", 35, l));
+    CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 0);
+    CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 1", 35, l));
+    CHECK(l.has_disable_inventory_speed_penalty && l.disable_inventory_speed_penalty == 1);
+
+    // Out-of-range & non-int values must be rejected without clobbering existing value
+    CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = -1", 36, l));
+    CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 3", 35, l));
+    CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 99", 36, l));
+    CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 1.5", 37, l));
+    CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = yes", 37, l));
+    CHECK(l.disable_inventory_speed_penalty == 1);
+
+    // Invalid value in higher layer must NOT override valid value from lower layer
+    ConfigLayer modIni{}, wseGlobal{}, wseMod{};
+    CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 2", 35, modIni));
+    CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 5", 35, wseGlobal));
+    InvConfig cfg = ResolveConfig(modIni, wseGlobal, wseMod);
+    CHECK(cfg.disable_inventory_speed_penalty == 2);
+
+    // NormalizeConfig clamps direct out-of-range C++ assignments to 0
+    cfg.disable_inventory_speed_penalty = -1;
+    NormalizeConfig(cfg);
+    CHECK(cfg.disable_inventory_speed_penalty == 0);
+    cfg.disable_inventory_speed_penalty = 3;
+    NormalizeConfig(cfg);
+    CHECK(cfg.disable_inventory_speed_penalty == 0);
+    cfg.disable_inventory_speed_penalty = 2;
+    NormalizeConfig(cfg);
+    CHECK(cfg.disable_inventory_speed_penalty == 2);
+
+    ++g_passed;
+    return 0;
+}
+
 } // namespace
 
 int main() {
@@ -1513,6 +1556,7 @@ int main() {
     if (TestMissionReplaceAmmoByte0Matching() != 0) return 1;
     if (TestOpcode1531Reg0And1539LootConstants() != 0) return 1;
     if (TestConfigEdgeCases() != 0) return 1;
+    if (TestTriStateSpeedPenaltyConfig() != 0) return 1;
     if (TestOverflowAndBoundsSafety() != 0) return 1;
     if (TestMoveAndCopyEdgeCases() != 0) return 1;
     if (TestCompactAndSortScaleAndOrder() != 0) return 1;

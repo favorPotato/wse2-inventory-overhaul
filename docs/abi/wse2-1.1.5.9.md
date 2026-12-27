@@ -144,7 +144,7 @@ All layouts below match `static_assert`s in [`src/core/game_types.hpp`](../../sr
 #### `mbPartyStack` (`0x1c` B) & `mbParty` (stride `0x5810` B)
 
 - `mbPartyStack`: `+0x00 int32_t m_numTroops`, `+0x04 int32_t m_troopNo`, `+0x08 uint32_t m_flags` (bit 0 = `pmf_is_prisoner`), `+0x10 int32_t m_numWounded`.
-- `mbParty` (verified fields): `+0x160 const mbPartyStack* m_stacks`, `+0x178 int32_t m_numStacks`.
+- `mbParty` (verified fields): `+0x0c int32_t m_no`, `+0x160 const mbPartyStack* m_stacks`, `+0x178 int32_t m_numStacks`.
 
 #### `mbGame` (verified fields; post-trigger fields shifted `+0x40` vs `1.1.5.8`)
 
@@ -421,5 +421,5 @@ All contracts below are unchanged from `1.1.5.8` except `mbItemKind` stride (`0x
   - `mbGame_saveTroops_invLoop` (`0x0fb792` -> resume `0x0fb7c2`, span `12`, `rsi`/`rbx`).
   - `mbGame_loadTroops_invLoop` (`0x0fa6de` -> resume `0x0fa715`, span `12`, `rsi`/`rbx`, `errorCall = 0x0fa4f1`, stack restores `[rsp+0x28/0x38/0x40/0x78]`).
   - `mbParty_updateHour_lameLoop` (`0x1f63c4` -> resume `0x1f648b`, span `13`, `r11`/`xmm13`).
-  - `mbParty_calculateSpeed_invLoop` (`0x1f3964` -> resume `0x1f3ac6`, span `19`, `r11`/`xmm6`/`ebx`).
+  - `mbParty_calculateSpeed_invLoop` (`0x1f3964` -> resume `0x1f3ac6`, span `19`, `r11` = `mbTroop*`, `xmm6` = `cargoWeight`, `ebx` = `spareHorses`, `[rsp+0x58c0]` = `mbParty* self` (`[rsp+0x58f0]` after stub `sub rsp, 0x30`); `r8` holds `g_itemKinds` and is volatile across C++ calls, so stubs must always resume at `0x1f3ac6`).
   - `mbInvWindow_chestHorseCheck` (`0x13e293`, `+3`: `0x75 0x36 -> 0xEB 0x36`).

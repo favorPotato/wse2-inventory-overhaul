@@ -47,7 +47,7 @@ inline void AssertVanilla96Empty(const MbTroopInventory&, const char*) {}
 void ResetTransientSessionState();
 
 // Mid-function x64 stub installers (src/core/dyn_mid_stubs.cpp)
-void InstallDynamicCalcSpeedMidHook(HookInstallStats& stats);
+void InstallCalcSpeedMidHook(HookInstallStats& stats);
 void InstallSaveLoadMidHooks(HookInstallStats& stats);
 void InstallUpdateHourMidHook(HookInstallStats& stats);
 

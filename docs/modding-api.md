@@ -8,7 +8,7 @@ For repository overview and installation see [README.md](../README.md). For inte
 
 ## 1. Configuration Switches, Precedence & Coupling
 
-All configuration options are boolean keys defaulting to `0` (`false`).
+All built-in feature switches default to `0`. Boolean keys accept `0`/`1` or `false`/`true`; `disable_inventory_speed_penalty` is a tri-state integer (`0`/`1`/`2`).
 
 ### 1.1 Keys
 
@@ -16,7 +16,10 @@ All configuration options are boolean keys defaulting to `0` (`false`).
 - `use_dynamic_inventory` (default `0`): Replaces the native fixed `m_items[96]` troop inventory array with dynamic stack-compressed storage (`TroopDynInv`), installs dynamic VM opcode hooks (`24` vanilla overrides + `4000..4007`), and switches `.sav` troop serialization to the V1 variable-length format.
 - `stack_consumables_by_unit` (default `0`): Splits and stores `itp_consumable` (`0x02000000`) items as single consumable units (`1` unit per quantity) instead of whole bags/packs. Requires `use_dynamic_inventory = 1`.
 - `can_stash_horses` (default `0`): Allows storing `itp_type_horse` (`0x01`) items in `iwm_chest` (`m_mode == 3`) containers via transfer or unequip.
-- `disable_inventory_speed_penalty` (default `0`): Suppresses the campaign map goods-weight and spare-horse speed penalty for all parties.
+- `disable_inventory_speed_penalty` (default `0`, tri-state `0` / `1` / `2`): Controls the campaign map goods-weight and spare-horse speed penalty in `mbParty::calculateSpeed`:
+  - `0`: Keep penalty for all parties (vanilla or dynamic scan depending on `use_dynamic_inventory`).
+  - `1`: Bypass penalty for all parties.
+  - `2`: Bypass penalty for the player's main party only (`party->m_no == game->mainPartyNo()`); AI parties keep their penalty.
 - `enable_log` (default `0`): Diagnostic logging switch. Writes `wse2_inv.log` next to `XINPUT1_3.dll` only when set to `1`.
 
 ### 1.2 Three-Tier Precedence
@@ -46,7 +49,7 @@ enable_log = 0
 - Leading UTF-8 BOM (`0xEF 0xBB 0xBF`) is stripped.
 - `;` and `#` start full-line or inline comments.
 - Keys and section names are matched ASCII case-insensitively. Unknown keys and unrecognized sections are ignored.
-- Boolean values accept `true` / `false` (case-insensitive) or a base-10 integer (`0` = `false`, any non-zero integer = `true`). Values with trailing garbage are rejected.
+- Boolean values accept `true` / `false` (case-insensitive) or a base-10 integer (`0` = `false`, any non-zero integer = `true`). Tri-state `disable_inventory_speed_penalty` accepts `0`, `1`, `2` (`false` -> `0`, `true` -> `1`); out-of-range integers (`< 0` or `> 2`) and values with trailing garbage are rejected during INI parsing so a malformed override does not clobber a valid lower-layer setting (`NormalizeConfig` resets out-of-range struct values to `0`).
 
 ### 1.4 Forced Coupling & Hook Isolation
 
@@ -59,7 +62,10 @@ enable_log = 0
 ### 1.5 Independent Switch Semantics
 
 - **`can_stash_horses = 1`**: Patches `mbInventoryWindow::chestHorseCheck` (`JNE -> JMP`) and unblocks `itp_type_horse` (`0x01`) transfers and unequips into `iwm_chest` (`m_mode == 3`).
-- **`disable_inventory_speed_penalty = 1`**: Unconditionally jumps past the `tf_hero` inventory goods-weight and spare-horse scan inside `mbParty::calculateSpeed` for all parties. When `disable_inventory_speed_penalty = 1` and `use_dynamic_inventory = 1` are both enabled, the unconditional bypass takes precedence over the dynamic speed loop. When `disable_inventory_speed_penalty = 0` and `use_dynamic_inventory = 1`, `mbParty::calculateSpeed` sums dynamic `kItemTypeGoods` weights (applying `1 / M` unit scaling when `stack_consumables_by_unit = 1`) and `kItemTypeHorse` quantities.
+- **`disable_inventory_speed_penalty`**:
+  - `0`: When `use_dynamic_inventory = 0`, no speed hook is installed (100% vanilla). When `use_dynamic_inventory = 1`, `mbParty::calculateSpeed` sums dynamic `kItemTypeGoods` weights (applying `1 / M` unit scaling when `stack_consumables_by_unit = 1`) and `kItemTypeHorse` quantities for all parties.
+  - `1`: Unconditionally jumps past the `tf_hero` inventory goods-weight and spare-horse scan inside `mbParty::calculateSpeed` for all parties (takes precedence over the dynamic speed loop when `use_dynamic_inventory = 1`).
+  - `2`: Hooks `mbParty::calculateSpeed` with a party-aware helper that skips the goods-weight and spare-horse scan when `party->m_no == game->mainPartyNo()`. For all other (AI) parties, it runs the vanilla `m_items[96]` loop when `use_dynamic_inventory = 0` or the dynamic loop when `use_dynamic_inventory = 1`.
 
 ---
 

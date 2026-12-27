@@ -7,35 +7,39 @@
 namespace wse2inv {
 
 // 5 orthogonal switches + diagnostic log toggle (all default to false/0).
+// disable_inventory_speed_penalty:
+//   0 = vanilla (all parties incur cargo weight & spare horse speed modifiers)
+//   1 = bypass inventory speed scan for all parties
+//   2 = bypass inventory speed scan for the player's main party only
 struct InvConfig {
-    bool enable_log                      = false;
-    bool use_list_inventory              = false;
-    bool use_dynamic_inventory           = false;
-    bool stack_consumables_by_unit       = false;
-    bool can_stash_horses                = false;
-    bool disable_inventory_speed_penalty = false;
+    bool    enable_log                      = false;
+    bool    use_list_inventory              = false;
+    bool    use_dynamic_inventory           = false;
+    bool    stack_consumables_by_unit       = false;
+    bool    can_stash_horses                = false;
+    int32_t disable_inventory_speed_penalty = 0;
 };
 
 // Tracks which keys were explicitly present in a given INI layer so higher-priority
 // layers only override explicitly declared keys.
 struct ConfigLayer {
-    bool has_enable_log                      = false;
-    bool enable_log                          = false;
+    bool    has_enable_log                      = false;
+    bool    enable_log                          = false;
 
-    bool has_use_list_inventory              = false;
-    bool use_list_inventory                  = false;
+    bool    has_use_list_inventory              = false;
+    bool    use_list_inventory                  = false;
 
-    bool has_use_dynamic_inventory           = false;
-    bool use_dynamic_inventory               = false;
+    bool    has_use_dynamic_inventory           = false;
+    bool    use_dynamic_inventory               = false;
 
-    bool has_stack_consumables_by_unit       = false;
-    bool stack_consumables_by_unit           = false;
+    bool    has_stack_consumables_by_unit       = false;
+    bool    stack_consumables_by_unit           = false;
 
-    bool has_can_stash_horses                = false;
-    bool can_stash_horses                    = false;
+    bool    has_can_stash_horses                = false;
+    bool    can_stash_horses                    = false;
 
-    bool has_disable_inventory_speed_penalty = false;
-    bool disable_inventory_speed_penalty     = false;
+    bool    has_disable_inventory_speed_penalty = false;
+    int32_t disable_inventory_speed_penalty     = 0;
 };
 
 // Pure parsing & resolution functions (unit-testable on Linux host without Windows).
@@ -49,9 +53,10 @@ void ParseWse2InvIniText(const char* text,
 
 void ApplyConfigLayer(InvConfig& dst, const ConfigLayer& layer);
 
-// Enforces coupling rules:
+// Enforces coupling & range rules:
 //   - use_dynamic_inventory == 1 => use_list_inventory = 1
 //   - use_dynamic_inventory == 0 => stack_consumables_by_unit = 0
+//   - disable_inventory_speed_penalty outside [0, 2] => 0
 void NormalizeConfig(InvConfig& cfg);
 
 InvConfig ResolveConfig(const ConfigLayer& moduleIniLayer,

@@ -92,29 +92,64 @@ extern "C" void MidUpdateHourHealLameHorses(MbTroop* playerTroop, float healChan
     }
 }
 
-extern "C" void MidCalcSpeedAccumDynInv(const MbTroop* troop, float* ioCargoWeight, int32_t* ioSpareHorses) {
+extern "C" void MidCalcSpeedAccum(const MbTroop* troop,
+                                  float* ioCargoWeight,
+                                  int32_t* ioSpareHorses,
+                                  const MbParty* self) {
     if (!troop || !ioCargoWeight || !ioSpareHorses) return;
+    if (g_config.disable_inventory_speed_penalty == 2 && self) {
+        const MbGame* game = GetGame();
+        if (game && self->no() == game->mainPartyNo()) {
+            return;
+        }
+    }
     if (!troop->isHero()) return;
-    const TroopDynInv* dyn = ResolveDynInvFromTroopPtr(troop);
-    if (!dyn) return;
 
-    for (const auto& e : dyn->entries) {
-        if (e.isEmpty()) continue;
-        const MbItemKind* k = GetItemKindSafe(e.item_id);
+    if (g_config.use_dynamic_inventory) {
+        const TroopDynInv* dyn = ResolveDynInvFromTroopPtr(troop);
+        if (!dyn) return;
+
+        for (const auto& e : dyn->entries) {
+            if (e.isEmpty()) continue;
+            const MbItemKind* k = GetItemKindSafe(e.item_id);
+            if (!k) continue;
+            const uint8_t t = k->itemType();
+            if (t == kItemTypeGoods) {
+                float unitW = k->weight();
+                if (g_config.stack_consumables_by_unit && (k->properties() & kItpConsumable) != 0ULL) {
+                    MbItem tmp = e.toMbItem();
+                    const int32_t maxA = CallItemGetMaxAmmo(&tmp);
+                    if (maxA > 0) {
+                        unitW /= static_cast<float>(maxA);
+                    }
+                }
+                *ioCargoWeight += unitW * static_cast<float>(e.quantity);
+            } else if (t == kItemTypeHorse) {
+                *ioSpareHorses += e.quantity;
+            }
+        }
+        return;
+    }
+
+    int32_t numSlots = 0;
+    if (g_gameBase) {
+        using GetNumSlotsFn = int32_t(*)(const MbTroop*);
+        numSlots = GamePtr<GetNumSlotsFn>(rva::mbTroop_getNumInventorySlots)(troop);
+    } else {
+        numSlots = ComputeVanillaTroopCapacity(troop);
+    }
+    if (numSlots > kVanillaMaxInvSlots) numSlots = kVanillaMaxInvSlots;
+
+    for (int32_t i = 0; i < numSlots; ++i) {
+        const MbItem& it = troop->inventory().m_items[i];
+        if (!it.isValid()) continue;
+        const MbItemKind* k = GetItemKindSafe(it.m_itemKindNo);
         if (!k) continue;
         const uint8_t t = k->itemType();
         if (t == kItemTypeGoods) {
-            float unitW = k->weight();
-            if (g_config.stack_consumables_by_unit && (k->properties() & kItpConsumable) != 0ULL) {
-                MbItem tmp = e.toMbItem();
-                const int32_t maxA = CallItemGetMaxAmmo(&tmp);
-                if (maxA > 0) {
-                    unitW /= static_cast<float>(maxA);
-                }
-            }
-            *ioCargoWeight += unitW * static_cast<float>(e.quantity);
+            *ioCargoWeight += k->weight();
         } else if (t == kItemTypeHorse) {
-            *ioSpareHorses += e.quantity;
+            *ioSpareHorses += 1;
         }
     }
 }
@@ -260,8 +295,8 @@ uintptr_t BuildUpdateHourStub(void(*fn)(MbTroop*, float), uintptr_t resumeRva) {
     return reinterpret_cast<uintptr_t>(stub);
 }
 
-uintptr_t BuildCalcSpeedDynStub(void(*fn)(const MbTroop*, float*, int32_t*), uintptr_t resumeRva) {
-    uint8_t* stub = AllocExecBytes(80);
+uintptr_t BuildCalcSpeedStub(void(*fn)(const MbTroop*, float*, int32_t*, const MbParty*), uintptr_t resumeRva) {
+    uint8_t* stub = AllocExecBytes(96);
     if (!stub) return 0;
     size_t p = 0;
     // sub rsp, 0x30
@@ -276,6 +311,9 @@ uintptr_t BuildCalcSpeedDynStub(void(*fn)(const MbTroop*, float*, int32_t*), uin
     stub[p++] = 0x48; stub[p++] = 0x8D; stub[p++] = 0x54; stub[p++] = 0x24; stub[p++] = 0x20;
     // lea r8, [rsp+0x24]                (4C 8D 44 24 24)
     stub[p++] = 0x4C; stub[p++] = 0x8D; stub[p++] = 0x44; stub[p++] = 0x24; stub[p++] = 0x24;
+    // mov r9, QWORD PTR [rsp+0x58f0]    (4C 8B 8C 24 F0 58 00 00) — mbParty* self saved at [orig_rsp+0x58c0]
+    stub[p++] = 0x4C; stub[p++] = 0x8B; stub[p++] = 0x8C; stub[p++] = 0x24;
+    stub[p++] = 0xF0; stub[p++] = 0x58; stub[p++] = 0x00; stub[p++] = 0x00;
     // mov rax, imm64
     stub[p++] = 0x48; stub[p++] = 0xB8;
     const uintptr_t fnAddr = reinterpret_cast<uintptr_t>(fn);
@@ -288,7 +326,7 @@ uintptr_t BuildCalcSpeedDynStub(void(*fn)(const MbTroop*, float*, int32_t*), uin
     stub[p++] = 0x8B; stub[p++] = 0x5C; stub[p++] = 0x24; stub[p++] = 0x24;
     // add rsp, 0x30
     stub[p++] = 0x48; stub[p++] = 0x83; stub[p++] = 0xC4; stub[p++] = 0x30;
-    // jmp resumeAddr
+    // jmp resumeAddr (always resume at invResume; r8 is volatile across C++ calls)
     const uintptr_t resumeAddr = g_gameBase + resumeRva;
     if (!WriteRel32Jump(stub + p, resumeAddr)) {
         WriteAbsJump14(stub + p, resumeAddr);
@@ -304,16 +342,16 @@ uintptr_t BuildCalcSpeedDynStub(void(*fn)(const MbTroop*, float*, int32_t*), uin
 
 namespace dyn_internal {
 
-void InstallDynamicCalcSpeedMidHook(HookInstallStats& stats) {
-    const uintptr_t stub = BuildCalcSpeedDynStub(&MidCalcSpeedAccumDynInv, rva::mbParty_calculateSpeed_invResume);
+void InstallCalcSpeedMidHook(HookInstallStats& stats) {
+    const uintptr_t stub = BuildCalcSpeedStub(&MidCalcSpeedAccum, rva::mbParty_calculateSpeed_invResume);
     const bool ok = (stub != 0) &&
-                    InstallMidPatchJump("mbParty::calculateSpeed(dynamic)",
+                    InstallMidPatchJump("mbParty::calculateSpeed(invLoop)",
                                         rva::mbParty_calculateSpeed_invLoop,
                                         prolog::mbParty_calculateSpeed_invLoop,
                                         sizeof(prolog::mbParty_calculateSpeed_invLoop),
                                         19,
                                         stub);
-    stats.track("mbParty::calculateSpeed(dynamic)", ok);
+    stats.track("mbParty::calculateSpeed(invLoop)", ok);
 }
 
 void InstallSaveLoadMidHooks(HookInstallStats& stats) {

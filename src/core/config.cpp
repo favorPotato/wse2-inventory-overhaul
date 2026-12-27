@@ -1,7 +1,9 @@
 #include "core/config.hpp"
 
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 
 #ifdef _WIN32
 #include "core/common.hpp"
@@ -33,18 +35,34 @@ const char* TrimSpan(const char* p, const char* end, size_t& outLen) {
     return p;
 }
 
-bool ParseBoolValue(const char* val, size_t len, bool& outVal) {
+bool ParseInt32Value(const char* val, size_t len, int32_t& outVal) {
     if (len == 0) return false;
-    if (len == 4 && AsciiEqualsI(val, "true", 4)) { outVal = true; return true; }
-    if (len == 5 && AsciiEqualsI(val, "false", 5)) { outVal = false; return true; }
+    if (len == 4 && AsciiEqualsI(val, "true", 4)) { outVal = 1; return true; }
+    if (len == 5 && AsciiEqualsI(val, "false", 5)) { outVal = 0; return true; }
+
+    size_t startIdx = 0;
+    if (val[0] == '+' || val[0] == '-') {
+        if (len == 1) return false;
+        startIdx = 1;
+    }
+    for (size_t i = startIdx; i < len; ++i) {
+        if (val[i] < '0' || val[i] > '9') return false;
+    }
+
     char buf[32];
     if (len >= sizeof(buf)) return false;
     std::memcpy(buf, val, len);
     buf[len] = '\0';
+
+    errno = 0;
     char* endp = nullptr;
-    const long v = std::strtol(buf, &endp, 10);
-    if (endp == buf || *endp != '\0') return false;
-    outVal = (v != 0);
+    const long long v = std::strtoll(buf, &endp, 10);
+    if (errno == ERANGE || endp != buf + len) return false;
+    if (v < static_cast<long long>(std::numeric_limits<int32_t>::min()) ||
+        v > static_cast<long long>(std::numeric_limits<int32_t>::max())) {
+        return false;
+    }
+    outVal = static_cast<int32_t>(v);
     return true;
 }
 
@@ -80,8 +98,9 @@ bool ParseConfigKeyValueLine(const char* rawLine, size_t rawLen, ConfigLayer& ou
     const char* val = TrimSpan(eq + 1, line + trimmedLen, vlen);
     if (klen == 0 || vlen == 0) return false;
 
-    bool bval = false;
-    if (!ParseBoolValue(val, vlen, bval)) return false;
+    int32_t ival = 0;
+    if (!ParseInt32Value(val, vlen, ival)) return false;
+    const bool bval = (ival != 0);
 
     auto keyEq = [&](const char* lit) {
         const size_t llen = std::strlen(lit);
@@ -114,8 +133,9 @@ bool ParseConfigKeyValueLine(const char* rawLine, size_t rawLen, ConfigLayer& ou
         return true;
     }
     if (keyEq("disable_inventory_speed_penalty")) {
+        if (ival < 0 || ival > 2) return false;
         outLayer.has_disable_inventory_speed_penalty = true;
-        outLayer.disable_inventory_speed_penalty = bval;
+        outLayer.disable_inventory_speed_penalty = ival;
         return true;
     }
     return false;
@@ -203,6 +223,9 @@ void NormalizeConfig(InvConfig& cfg) {
         cfg.use_list_inventory = true;
     } else {
         cfg.stack_consumables_by_unit = false;
+    }
+    if (cfg.disable_inventory_speed_penalty < 0 || cfg.disable_inventory_speed_penalty > 2) {
+        cfg.disable_inventory_speed_penalty = 0;
     }
 }
 
@@ -322,7 +345,7 @@ void FinalizeRuntimeConfig(const char* currentModuleName) {
             g_config.use_dynamic_inventory ? 1 : 0,
             g_config.stack_consumables_by_unit ? 1 : 0,
             g_config.can_stash_horses ? 1 : 0,
-            g_config.disable_inventory_speed_penalty ? 1 : 0);
+            g_config.disable_inventory_speed_penalty);
 }
 
 bool InstallConfigLifecycleHooks(ConfigFinalizedCallback onFinalized) {
