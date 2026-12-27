@@ -645,6 +645,14 @@ bool IsListInventoryWindowOpen() {
     return g_ui && g_ui->windowOpen;
 }
 
+bool IsListItemLocked(int32_t itemId, int32_t imod) {
+    if (!g_config.use_list_inventory) return false;
+    if (itemId < 0 || imod < 0 || imod >= kImodMaxCount) return false;
+    const ListWindowState* ui = TryGetUi();
+    if (!ui) return false;
+    return ui->lockSet.isLocked(itemId, static_cast<uint8_t>(imod));
+}
+
 bool InstallListUiHooks() {
     if (g_listHooksInstalled) return true;
     int okCount = 0;

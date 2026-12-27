@@ -18,4 +18,8 @@ void OnListGameUnloaded();
 // Returns true while the list inventory window is actively open.
 bool IsListInventoryWindowOpen();
 
+// Queries the active per-save lock set (.sav.locks) without lazily allocating UI state.
+// Returns false if list inventory is disabled, UI state is uninitialized, or (itemId, imod) is out of range.
+bool IsListItemLocked(int32_t itemId, int32_t imod);
+
 } // namespace wse2inv

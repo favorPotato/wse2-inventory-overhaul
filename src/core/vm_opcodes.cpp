@@ -6,6 +6,7 @@
 #include "core/hook.hpp"
 #include "core/inv_core_logic.hpp"
 #include "core/storage_adapter.hpp"
+#include "ui/list_window.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -481,7 +482,7 @@ bool HookStatementExecute(MbStatement* stmt, int64_t* localVars, int32_t context
 }
 
 // ===========================================================================
-// New WSE2 Opcodes 4000..4009 in mbStatement::executeWSE
+// New WSE2 Opcodes 4000..4010 in mbStatement::executeWSE
 // Signature: bool executeWSE(mbStatement* this, int64_t* localVars, int64_t* operandValues,
 //                            int32_t* operandIntValues, int32_t* operandTypes, int32_t contextFlags)
 // ===========================================================================
@@ -515,6 +516,16 @@ bool HookStatementExecuteWse(MbStatement* stmt,
         const int32_t opType = (operandTypes && stmt->m_numOperands >= 1) ? operandTypes[0] : 0;
         const char* txt = ResolveStringOperand(strId, opType);
         SetInventoryLeftTitleOverride(txt);
+        return true;
+    }
+
+    if (op == kOpWseInvIsItemLocked) { // 4010: (<dst>, <item_id>, <imod>) — list mode
+        if (!g_config.use_list_inventory) {
+            return g_origExecuteWse(stmt, localVars, operandValues, operandIntValues, operandTypes, contextFlags);
+        }
+        const int32_t itemId = (stmt->m_numOperands >= 2 && operandIntValues) ? operandIntValues[1] : -1;
+        const int32_t imod   = (stmt->m_numOperands >= 3 && operandIntValues) ? operandIntValues[2] : 0;
+        ReturnOp(stmt, localVars, IsListItemLocked(itemId, imod) ? 1 : 0);
         return true;
     }
 

@@ -12,7 +12,7 @@ All built-in feature switches default to `0`. Boolean keys accept `0`/`1` or `fa
 
 ### 1.1 Keys
 
-- `use_list_inventory` (default `0`): Replaces the native 96-slot icon grid with the searchable, sortable, filterable list inventory UI, companion switcher, comparison tooltips, item locking (`.sav.locks`), and opcode `4008`.
+- `use_list_inventory` (default `0`): Replaces the native 96-slot icon grid with the searchable, sortable, filterable list inventory UI, companion switcher, comparison tooltips, item locking (`.sav.locks`), and opcodes `4008` and `4010`.
 - `use_dynamic_inventory` (default `0`): Replaces the native fixed `m_items[96]` troop inventory array with dynamic stack-compressed storage (`TroopDynInv`), installs dynamic VM opcode hooks (`24` vanilla overrides + `4000..4007`), and switches `.sav` troop serialization to the V1 variable-length format.
 - `stack_consumables_by_unit` (default `0`): Splits and stores `itp_consumable` (`0x02000000`) items as single consumable units (`1` unit per quantity) instead of whole bags/packs. Requires `use_dynamic_inventory = 1`.
 - `can_stash_horses` (default `0`): Allows storing `itp_type_horse` (`0x01`) items in `iwm_chest` (`m_mode == 3`) containers via transfer or unequip.
@@ -59,7 +59,7 @@ enable_log = 0
 - **Opcode `4009` (`wse_inv_get_config`) is always available.** `InstallWseOpcodeDispatchHook()` is installed unconditionally and passes all non-plugin opcodes straight through to the original `mbStatement::executeWSE`.
 - **`use_dynamic_inventory = 1` forces `use_list_inventory = 1`**. The native fixed-grid UI cannot display arbitrary-length inventories or stacked quantities.
 - **`use_dynamic_inventory = 0` forces `stack_consumables_by_unit = 0`** and installs **zero** dynamic storage, `.sav` V1, or opcode `4000..4007` hooks. Troop storage and `.sav` serialization remain 100% vanilla `m_items[96]`.
-- When **`use_list_inventory = 1` and `use_dynamic_inventory = 0`**, only the list UI hooks, `.sav.locks` sidecar hooks, and opcode `4008` are active (alongside unconditional `4009`).
+- When **`use_list_inventory = 1` and `use_dynamic_inventory = 0`**, only the list UI hooks, `.sav.locks` sidecar hooks, and opcodes `4008` / `4010` are active (alongside unconditional `4009`).
 
 ### 1.5 Independent Switch Semantics
 
@@ -167,15 +167,15 @@ When `use_dynamic_inventory = 1`, [src/core/vm_opcodes.cpp](../src/core/vm_opcod
 
 ---
 
-## 4. New WSE2 Opcodes (`4000..4009`) & `header_operations.py`
+## 4. New WSE2 Opcodes (`4000..4010`) & `header_operations.py`
 
 ### 4.1 Activation Gates & Execution Traits
 
 - Opcodes **`4000..4007`** require `use_dynamic_inventory = 1`.
-- Opcode **`4008`** requires `use_list_inventory = 1` (therefore active when either `use_list_inventory = 1` or `use_dynamic_inventory = 1`).
+- Opcodes **`4008`** and **`4010`** require `use_list_inventory = 1` (therefore active when either `use_list_inventory = 1` or `use_dynamic_inventory = 1`).
 - Opcode **`4009`** is **unconditional** (active even when both `use_list_inventory = 0` and `use_dynamic_inventory = 0`).
-- **None** of `4000..4009` are `can_fail_operations`.
-- Only **`4000`**, **`4005`**, and **`4009`** are `lhs_operations` (writing operand 0).
+- **None** of `4000..4010` are `can_fail_operations`.
+- Only **`4000`**, **`4005`**, **`4009`**, and **`4010`** are `lhs_operations` (writing operand 0).
 - Opcodes **`4002`** and **`4003`** write their return values to **`reg0`**.
 
 ### 4.2 Per-Opcode Specification
@@ -226,6 +226,9 @@ When `use_dynamic_inventory = 1`, [src/core/vm_opcodes.cpp](../src/core/vm_opcod
 
     > Do not translate or localize config-key string IDs in `languages/*/game_strings.csv`; localized text replaces the key name at runtime and causes lookup to fall back to `default_val`.
 
+11. **`4010` — `wse_inv_is_item_locked` `(dst, item_id, imod)` [LHS]**
+    Active whenever `use_list_inventory = 1`. Queries the active `.sav.locks` set for an exact `(item_id, imod)` match without lazily allocating UI state. Writes `1` if locked, or `0` otherwise (including when `item_id < 0`, `imod < 0`, `imod >= 43`, `use_list_inventory == 0`, or no save lock set is active).
+
 ### 4.3 `header_operations.py` Snippet
 
 ```python
@@ -240,11 +243,13 @@ change_screen_inventory_chest     = 4006 # (change_screen_inventory_chest, <ches
 set_inventory_status_bar_text     = 4007 # (set_inventory_status_bar_text, <string_id_or_sreg>, [color_argb]),
 set_inventory_left_title          = 4008 # (set_inventory_left_title, <string_id_or_sreg>),
 wse_inv_get_config                = 4009 # (wse_inv_get_config, <destination>, <key_string_or_sreg>, [default_value]),
+wse_inv_is_item_locked            = 4010 # (wse_inv_is_item_locked, <destination>, <item_id>, <imod>),
 
 lhs_operations += [
     troop_inventory_slot_get_quantity,
     troop_find_item_slot,
     wse_inv_get_config,
+    wse_inv_is_item_locked,
 ]
 ```
 

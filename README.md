@@ -2,7 +2,7 @@
 
 `XINPUT1_3.dll` proxy plugin for **Mount & Blade: Warband — Warband Script Enhancer 2 (WSE2)**.
 
-Adds a Bannerlord-style 3-column list inventory UI, single-card equipment comparison tooltips, per-save item locking, full session rollback, and optional dynamic stacked inventory storage with VM opcodes `4000..4009`.
+Adds a Bannerlord-style 3-column list inventory UI, single-card equipment comparison tooltips, per-save item locking, full session rollback, and optional dynamic stacked inventory storage with VM opcodes `4000..4010`.
 
 ## Compatibility
 
@@ -18,7 +18,7 @@ Adds a Bannerlord-style 3-column list inventory UI, single-card equipment compar
 - **Grouping, quality borders & item locking**: 7-tier modifier border colors, visual stacking of identical items, a bottom docking area for items transferred during the current session, and per-save item locking that pins locked items to the top and excludes them from bulk transfers.
 - **Equipment comparison & character panel**: Single-card comparison tooltip against equipped armor, mount, or matching weapon subclass (click an equipped weapon slot to pin a comparison target), 9-slot paperdoll, 4-direction rotatable 3D character preview, and a 10-stat summary panel.
 - **Companion switching & transactional rollback**: Switch party companions outside battle (`Q` / `E`, header arrows, or dropdown; battle access disables companion switching and locks the mount slot). `Cancel` and `Reset` restore inventory, equipment, and merchant prices completely; `Done` locks out unaffordable trades and prompts confirmation before discarding items or selling when a merchant lacks gold.
-- **Optional engine extensions**: Dynamic stacked inventory storage, per-unit consumable stacking, horse stashing in chests, tri-state party inventory speed-penalty control, and VM opcodes `4000..4009` (`4009` always active).
+- **Optional engine extensions**: Dynamic stacked inventory storage, per-unit consumable stacking, horse stashing in chests, tri-state party inventory speed-penalty control, and VM opcodes `4000..4010` (`4009` always active).
 - **11 languages**: Built-in localization for all 11 official WSE2 languages (`cns`, `cnt`, `cz`, `de`, `en`, `es`, `fr`, `hu`, `pl`, `ru`, `tr`).
 
 ## Save Files
@@ -62,7 +62,7 @@ For exact mod contracts, VM opcodes, and callbacks, see [docs/modding-api.md](do
 | Key | Default | Effect |
 | --- | --- | --- |
 | `enable_log` | `0` | Writes `<game_dir>/wse2_inv.log` when `1`; creates no log file when `0`. |
-| `use_list_inventory` | `0` | Enables the 3-column list inventory UI and VM opcode `4008`. |
+| `use_list_inventory` | `0` | Enables the 3-column list inventory UI and VM opcodes `4008` / `4010`. |
 | `use_dynamic_inventory` | `0` | Enables dynamic stacked inventory storage, variable-length `.sav` format, and VM opcodes `4000..4007`. |
 | `stack_consumables_by_unit` | `0` | Stacks consumable items by individual unit (requires `use_dynamic_inventory = 1`). |
 | `can_stash_horses` | `0` | Allows stashing and retrieving horses in chest containers. |
@@ -118,7 +118,7 @@ uv run tests/run.py --exe <path/to/mb_warband_wse2_x64.exe>
 ## Documentation
 
 - [`CHANGELOG.md`](CHANGELOG.md) — Release history.
-- [`docs/modding-api.md`](docs/modding-api.md) — Feature switches, custom integer keys, dynamic slot invariants, VM opcodes `4000..4009`, callbacks, and `.sav` V1 / `.sav.locks` specifications.
+- [`docs/modding-api.md`](docs/modding-api.md) — Feature switches, custom integer keys, dynamic slot invariants, VM opcodes `4000..4010`, callbacks, and `.sav` V1 / `.sav.locks` specifications.
 - [`docs/architecture.md`](docs/architecture.md) — Internal module boundaries, dual-track storage adapter, hook surface, DX9 atlas pipeline, porting workflow, and upstream WSE2 integration map.
 - [`docs/abi/`](docs/abi/) — Empirically verified WSE2 binary ABI references by version.
 

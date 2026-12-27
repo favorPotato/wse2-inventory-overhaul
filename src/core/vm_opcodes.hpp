@@ -4,9 +4,9 @@
 
 namespace wse2inv {
 
-// New WSE2 inventory opcodes (safe reserved range 4000..4009)
+// New WSE2 inventory opcodes (safe reserved range 4000..4010)
 // 4000..4007 require use_dynamic_inventory == 1;
-// 4008 requires use_list_inventory == 1;
+// 4008 & 4010 require use_list_inventory == 1;
 // 4009 is active unconditionally.
 constexpr uint32_t kOpTroopInvSlotGetQuantity     = 4000;
 constexpr uint32_t kOpTroopInvSlotSetQuantity     = 4001;
@@ -18,11 +18,12 @@ constexpr uint32_t kOpChangeScreenInventoryChest  = 4006;
 constexpr uint32_t kOpSetInventoryStatusBarText   = 4007;
 constexpr uint32_t kOpSetInventoryLeftTitle       = 4008;
 constexpr uint32_t kOpWseInvGetConfig             = 4009;
+constexpr uint32_t kOpWseInvIsItemLocked          = 4010;
 
 // Installs mbStatement::execute (vanilla inventory pre-dispatch for dynamic mode).
 bool InstallDynamicVmExecuteHook();
 
-// Installs mbStatement::executeWSE unconditionally (4009 always active; 4008
+// Installs mbStatement::executeWSE unconditionally (4009 always active; 4008/4010
 // gated on use_list_inventory; 4000..4007 gated on use_dynamic_inventory).
 // Safe to call multiple times (idempotent).
 bool InstallWseOpcodeDispatchHook();

@@ -243,7 +243,24 @@ int TestLockPersistenceAndBatchSkip() {
     CHECK(!reloaded.isLocked(42, 3));
     CHECK(!reloaded.toggle(-1, 0));
 
-    // Malformed lines, comments, CRLF, INT32_MAX overflow, and trailing junk
+    // Exact (itemId, imod) isolation and lock/unlock round-trip
+    ItemLockSet bounds;
+    bounds.setLocked(-1, 0, true);
+    bounds.setLocked(-100, 5, true);
+    CHECK(bounds.empty());
+    CHECK(!bounds.isLocked(-1, 0));
+    bounds.setLocked(10, 0, true);
+    bounds.setLocked(10, kImodMaxCount - 1, true); // imod 42
+    CHECK(bounds.size() == 2);
+    CHECK(bounds.isLocked(10, 0));
+    CHECK(bounds.isLocked(10, 42));
+    CHECK(!bounds.isLocked(10, 1));
+    CHECK(!bounds.isLocked(11, 0));
+    CHECK(!bounds.isLocked(10, 43));
+    bounds.setLocked(10, 0, false);
+    CHECK(bounds.size() == 1 && !bounds.isLocked(10, 0) && bounds.isLocked(10, 42));
+
+    // Malformed lines, comments, CRLF, INT32_MAX overflow, negative/OOB imod, and trailing junk
     ItemLockSet parsed;
     parsed.deserializeText(
         "# comment line\r\n"
@@ -254,7 +271,9 @@ int TestLockPersistenceAndBatchSkip() {
         "12abc:0\r\n"
         "12:0xyz\r\n"
         "-5:0\r\n"
+        "10:-1\r\n"
         "10:43\r\n"
+        "10:255\r\n"
         "2147483648:0\r\n"
         "2147483647:42\r\n"
         "nocolon\r\n");
@@ -262,6 +281,17 @@ int TestLockPersistenceAndBatchSkip() {
     CHECK(parsed.isLocked(12, 4));
     CHECK(parsed.isLocked(99, 0));
     CHECK(parsed.isLocked(INT32_MAX, 42));
+    CHECK(!parsed.isLocked(10, 43));
+    CHECK(!parsed.isLocked(10, 255));
+    CHECK(!parsed.isLocked(-5, 0));
+
+    // Serialize -> deserialize round-trip preserves valid boundary entries only
+    ItemLockSet roundTrip;
+    roundTrip.deserializeText(parsed.serializeText());
+    CHECK(roundTrip.size() == 3);
+    CHECK(roundTrip.isLocked(12, 4));
+    CHECK(roundTrip.isLocked(99, 0));
+    CHECK(roundTrip.isLocked(INT32_MAX, 42));
 
     ++g_passed;
     return 0;
