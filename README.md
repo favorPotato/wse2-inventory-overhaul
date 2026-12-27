@@ -6,7 +6,7 @@ Adds a Bannerlord-style 3-column list inventory UI, single-card equipment compar
 
 ## Compatibility
 
-- **Supported**: `mb_warband_wse2_x64.exe` (WSE2 x64 **`v1.1.5.8`**).
+- **Supported**: `mb_warband_wse2_x64.exe` (WSE2 x64 **`v1.1.5.9`**).
 - **Unsupported**: 32-bit WSE2, vanilla Warband executables, and other WSE2 versions.
 - **Safe fallback**: On startup, the plugin verifies the host executable identity; on any mismatch, it skips all engine hooks and acts strictly as a transparent `XINPUT1_3.dll` pass-through.
 - **Defaults & coexistence**: All feature switches and `enable_log` default to `0` (creating no log file unless enabled). System `XINPUT1_3.dll` exports—including controller and Steam Input extensions—are forwarded in full, and the plugin coexists with `dinput8.dll` and `d3d9.dll` plugins.
