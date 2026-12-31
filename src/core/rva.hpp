@@ -81,6 +81,7 @@ constexpr uintptr_t mbItem_isOrChargesAmmo          = 0x13fc10;
 constexpr uintptr_t mbItem_refill                   = 0x13fd70;
 constexpr uintptr_t mbItem_setModifierQuality       = 0x1400f0;
 constexpr uintptr_t mbItemKind_providesAmmo         = 0x141910;
+constexpr uintptr_t mbItemKind_getName              = 0x142140; // ICF-merged with mbSkill_getName
 constexpr uintptr_t mbSkill_getName                 = 0x142140;
 constexpr uintptr_t mbStatement_parseOperand        = 0x1fd6e0;
 constexpr uintptr_t mbStatement_returnValue         = 0x1fd770;
@@ -88,6 +89,8 @@ constexpr uintptr_t mbStringManager_getString       = 0x2502e0;
 constexpr uintptr_t mbTroop_canEquipItemInSlot      = 0x28bb10;
 constexpr uintptr_t rglString_assignCopy            = 0x3734b0;
 constexpr uintptr_t rglString_assignCstr            = 0x373510;
+constexpr uintptr_t rglString_format                = 0x3969b0;
+constexpr uintptr_t displayMessage                  = 0x39ce20;
 
 // Phase 2 & 3 Callable Engine Helpers (not hooked)
 constexpr uintptr_t rglHashVector_findParty         = 0x086160;

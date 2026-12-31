@@ -255,6 +255,7 @@ struct MbGame {
     void*    partiesHashVector() { return reinterpret_cast<uint8_t*>(this) + 0x4f8; }
     MbTroop* troops() const { return field<MbTroop*>(0x13e70); }
     int32_t  numTroops() const { return field<int32_t>(0x13e78); }
+    uint8_t  showPlayerItemGainMessage() const { return field<uint8_t>(0x13e98); }
     float    merchantQuality() const { return field<float>(0x13e9c); }
     int32_t  lootTroopNo() const { return field<int32_t>(0x13fd8); }
 

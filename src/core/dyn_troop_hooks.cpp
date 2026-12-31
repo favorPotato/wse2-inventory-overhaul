@@ -448,20 +448,11 @@ void HookTroopSortInventoryByValue(MbTroop* troop) {
 
 void HookGameAddItemToPlayer(MbGame* game, int32_t itemId, int32_t imod) {
     if (!game || GetItemKindSafe(itemId) == nullptr) return;
-    TroopDynInv* dyn = GetTroopDynInv(game->playerTroopNo());
-    if (!dyn) {
+    if (!GetTroopDynInv(game->playerTroopNo())) {
         if (g_origGameAddItemToPlayer) g_origGameAddItemToPlayer(game, itemId, imod);
         return;
     }
-    MbItem it{itemId, 0};
-    CallItemInitializeFlags(&it);
-    if (imod >= 0 && imod < kImodMaxCount) {
-        CallItemSetModifier(&it, imod);
-    }
-    const ItemMeta meta = QueryEngineItemMeta(it.m_itemKindNo, it.m_itemFlags);
-    const int32_t qty = (meta.isConsumable() && g_config.stack_consumables_by_unit && meta.maxAmmo > 0)
-                            ? meta.maxAmmo : 1;
-    dyn->addItems(it.m_itemKindNo, it.m_itemFlags, qty, QueryEngineItemMeta, g_config.stack_consumables_by_unit);
+    dyn_internal::AddItemToPlayerDynamic(game, itemId, imod);
 }
 
 int32_t HookGameAddItemsToTroop(MbGame* game, int32_t troopNo, int32_t itemId, int32_t count) {
@@ -1069,6 +1060,66 @@ void InstallDynamicTroopAndGameHooks(HookInstallStats& stats, bool invOpenHooked
                 InstallHookT("mbTroop::dischargeItems", rva::mbTroop_dischargeItems,
                              prolog::mbTroop_dischargeItems, sizeof(prolog::mbTroop_dischargeItems),
                              &HookTroopDischargeItems, &g_origTroopDischargeItems));
+}
+
+void DisplayPlayerItemMessage(const char* locKey, int32_t itemId, int32_t count, uint32_t colorArgb) {
+    if (!g_gameBase || !locKey) return;
+    const MbItemKind* kind = GetItemKindSafe(itemId);
+    if (!kind) return;
+
+    using ItemNameFn = const RglString*(*)(const MbItemKind*);
+    const RglString* nameRgl = GamePtr<ItemNameFn>(rva::mbItemKind_getName)(kind);
+    const char* itemName = nameRgl ? nameRgl->c_str() : "";
+
+    using CtorCstrFn = RglString*(*)(RglString*, const char*);
+    using DtorFn     = void(*)(RglString*);
+    using GetTextFn  = const RglString*(*)(const void*, const RglString*);
+    using FormatFn   = RglString*(*)(RglString*, const char*, ...);
+    using DisplayFn  = void(*)(const RglString*, uint32_t);
+
+    RglString keyStr{};
+    GamePtr<CtorCstrFn>(rva::rglString_ctorCstr)(&keyStr, locKey);
+    const RglString* fmtRgl = GamePtr<GetTextFn>(rva::mbLanguageManager_getText)(
+        GamePtr<const void*>(rva::g_languageManager), &keyStr);
+    const char* fmt = fmtRgl ? fmtRgl->c_str() : "";
+
+    RglString msgStr{};
+    if (count > 0) {
+        GamePtr<FormatFn>(rva::rglString_format)(&msgStr, fmt, count, itemName);
+    } else {
+        GamePtr<FormatFn>(rva::rglString_format)(&msgStr, fmt, itemName);
+    }
+    if (msgStr.m_length > 0) {
+        GamePtr<DisplayFn>(rva::displayMessage)(&msgStr, colorArgb);
+    }
+
+    auto dtor = GamePtr<DtorFn>(rva::rglString_dtor);
+    dtor(&msgStr);
+    dtor(&keyStr);
+}
+
+void AddItemToPlayerDynamic(MbGame* game, int32_t itemId, int32_t imod) {
+    if (!game || GetItemKindSafe(itemId) == nullptr) return;
+    TroopDynInv* dyn = GetTroopDynInv(game->playerTroopNo());
+    if (!dyn) return;
+
+    MbItem it{itemId, 0};
+    CallItemInitializeFlags(&it);
+    if (imod > 0 && imod < kImodMaxCount) {
+        CallItemSetModifier(&it, imod);
+    }
+    const ItemMeta meta = QueryEngineItemMeta(it.m_itemKindNo, it.m_itemFlags);
+    const int32_t qty = (meta.isConsumable() && g_config.stack_consumables_by_unit && meta.maxAmmo > 0)
+                            ? meta.maxAmmo : 1;
+    dyn->addItems(it.m_itemKindNo, it.m_itemFlags, qty, QueryEngineItemMeta, g_config.stack_consumables_by_unit);
+
+    if (game->showPlayerItemGainMessage() != 0) {
+        if (qty > 1) {
+            DisplayPlayerItemMessage("ui_got_number_value", itemId, qty, 0xFF80FF80U);
+        } else {
+            DisplayPlayerItemMessage("ui_got_item_value", itemId, 0, 0xFF80FF80U);
+        }
+    }
 }
 
 } // namespace dyn_internal

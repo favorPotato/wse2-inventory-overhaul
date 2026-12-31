@@ -2,6 +2,7 @@
 #include "core/common.hpp"
 #include "core/config.hpp"
 #include "core/dyn_hooks.hpp"
+#include "core/dyn_hooks_internal.hpp"
 #include "core/hook.hpp"
 #include "core/inv_core_logic.hpp"
 #include "core/storage_adapter.hpp"
@@ -181,7 +182,9 @@ bool HookStatementExecute(MbStatement* stmt, int64_t* localVars, int32_t context
             const int32_t troopNo = i32(0);
             const int32_t itemId  = i32(1);
             const int32_t imod    = (stmt->m_numOperands >= 3) ? i32(2) : 0;
-            if (TroopDynInv* dyn = GetTroopDynInv(troopNo); dyn && GetItemKindSafe(itemId) != nullptr) {
+            if (troopNo == game->playerTroopNo()) {
+                dyn_internal::AddItemToPlayerDynamic(game, itemId, imod);
+            } else if (TroopDynInv* dyn = GetTroopDynInv(troopNo); dyn && GetItemKindSafe(itemId) != nullptr) {
                 MbItem it{itemId, 0};
                 CallItemInitializeFlags(&it);
                 if (imod > 0 && imod < kImodMaxCount) CallItemSetModifier(&it, imod);
@@ -193,12 +196,15 @@ bool HookStatementExecute(MbStatement* stmt, int64_t* localVars, int32_t context
             return true;
         }
 
-        case 1531: { // (troop_remove_item, <troop_id>, <item_id>) — does NOT write reg0 (0x1d6e83..0x1d6ebf)
+        case 1531: { // (troop_remove_item, <troop_id>, <item_id>) — does NOT write reg0
             const int32_t troopNo = i32(0);
             const int32_t itemId  = i32(1);
             int32_t dummyVal = 0;
             using Fn = int32_t(*)(MbGame*, int32_t, int32_t, int32_t, bool, int32_t&);
-            (void)GamePtr<Fn>(rva::mbGame_removeItemsFromTroop)(game, troopNo, itemId, 1, false, dummyVal);
+            const int32_t removed = GamePtr<Fn>(rva::mbGame_removeItemsFromTroop)(game, troopNo, itemId, 1, false, dummyVal);
+            if (removed > 0 && troopNo == game->playerTroopNo()) {
+                dyn_internal::DisplayPlayerItemMessage("ui_lost_item_value", itemId, 0, 0xFFFFFFFFU);
+            }
             return true;
         }
 
@@ -254,16 +260,32 @@ bool HookStatementExecute(MbStatement* stmt, int64_t* localVars, int32_t context
         }
 
         case 1535: { // (troop_add_items, <troop_id>, <item_id>, <number>)
+            const int32_t troopNo = i32(0);
+            const int32_t itemId  = i32(1);
+            const int32_t count   = i32(2);
             using Fn = int32_t(*)(MbGame*, int32_t, int32_t, int32_t);
-            GamePtr<Fn>(rva::mbGame_addItemsToTroop)(game, i32(0), i32(1), i32(2));
+            const int32_t added = GamePtr<Fn>(rva::mbGame_addItemsToTroop)(game, troopNo, itemId, count);
+            if (added > 0 && troopNo == game->playerTroopNo()) {
+                const ItemMeta meta = QueryEngineItemMeta(itemId, 0);
+                const int32_t unitMult = (meta.isConsumable() && g_config.stack_consumables_by_unit && meta.maxAmmo > 0)
+                                             ? meta.maxAmmo : 1;
+                const int32_t displayCount = SaturatingMulI32(added, unitMult);
+                dyn_internal::DisplayPlayerItemMessage("ui_got_number_value", itemId, displayCount, 0xFFFFFFFFU);
+            }
             return true;
         }
 
         case 1536: { // (troop_remove_items, <troop_id>, <item_id>, <number>) -> writes total value to reg0
+            const int32_t troopNo = i32(0);
+            const int32_t itemId  = i32(1);
+            const int32_t count   = i32(2);
             int32_t totalVal = 0;
             using Fn = int32_t(*)(MbGame*, int32_t, int32_t, int32_t, bool, int32_t&);
-            GamePtr<Fn>(rva::mbGame_removeItemsFromTroop)(game, i32(0), i32(1), i32(2), false, totalVal);
+            const int32_t removed = GamePtr<Fn>(rva::mbGame_removeItemsFromTroop)(game, troopNo, itemId, count, false, totalVal);
             GamePtr<int64_t*>(rva::g_registers)[0] = totalVal;
+            if (removed > 0 && troopNo == game->playerTroopNo()) {
+                dyn_internal::DisplayPlayerItemMessage("ui_lost_number_value", itemId, removed, 0xFFFFFFFFU);
+            }
             return true;
         }
 

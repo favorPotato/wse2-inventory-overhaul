@@ -156,6 +156,7 @@ All layouts below match `static_assert`s in [`src/core/game_types.hpp`](../../sr
 | `+0x4f8` | `rglHashVector` | `partiesHashVector` (queried via `rva::rglHashVector_findParty`; blocks pointer at `+0x138d8`). |
 | `+0x13e70` | `mbTroop*` | `troops` base array (was `+0x13e30`). |
 | `+0x13e78` | `int32_t` | `numTroops` (was `+0x13e38`). |
+| `+0x13e98` | `uint8_t` | `showPlayerItemGainMessage` (enabled after `game_start` / initial troop refill). |
 | `+0x13e9c` | `float` | `merchantQuality` (was `+0x13e5c`). |
 | `+0x13fd8` | `int32_t` | `lootTroopNo` (was `+0x13f98`). |
 

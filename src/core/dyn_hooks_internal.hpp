@@ -56,4 +56,8 @@ bool InstallInvWindowOpenHook(HookInstallStats& stats);
 bool InstallGameUnloadHook(HookInstallStats& stats);
 void InstallDynamicTroopAndGameHooks(HookInstallStats& stats, bool invOpenHooked, bool unloadHooked);
 
+// Restores vanilla player item gain/loss chat notifications in dynamic mode.
+void DisplayPlayerItemMessage(const char* locKey, int32_t itemId, int32_t count, uint32_t colorArgb);
+void AddItemToPlayerDynamic(MbGame* game, int32_t itemId, int32_t imod);
+
 } // namespace wse2inv::dyn_internal
