@@ -203,7 +203,8 @@ ScopedModVmStateGuard::~ScopedModVmStateGuard() {
 bool CallModScriptPreservingState(int32_t scriptNo,
                                   const int64_t* params,
                                   int32_t numParams,
-                                  int64_t* outReg0) {
+                                  int64_t* outReg0,
+                                  std::string* outS0) {
     if (!g_gameBase || scriptNo < 0) return false;
     if (!GetGame()) return false;
     auto* sm = GamePtr<MbScriptManager*>(rva::g_scriptManager);
@@ -219,6 +220,7 @@ bool CallModScriptPreservingState(int32_t scriptNo,
 
     ScopedModVmStateGuard vmGuard;
     auto* regsPtr  = GamePtr<int64_t*>(rva::g_registers);
+    auto* sregsPtr = GamePtr<RglString*>(rva::g_stringRegisters);
 
     using ExecStmtBlockFn = bool(*)(void*, int32_t, int32_t, int32_t, int64_t*, void*);
     const bool ok = GamePtr<ExecStmtBlockFn>(rva::mbStatementBlock_execute)(
@@ -230,6 +232,9 @@ bool CallModScriptPreservingState(int32_t scriptNo,
         nullptr);
     if (outReg0) {
         *outReg0 = regsPtr[0];
+    }
+    if (outS0) {
+        *outS0 = sregsPtr[0].c_str();
     }
     return ok;
 }

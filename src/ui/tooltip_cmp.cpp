@@ -823,6 +823,14 @@ void HookShowItemTooltip(MbInventoryWindow* win,
             AppendNativeTooltipLine(twLine.c_str(), kLineScaleBody, kColorNormal, true);
         }
 
+        if (g_hoverCtx.hasExtraModTooltip && !g_hoverCtx.extraModTooltipText.empty()) {
+            const auto extraLines = SplitTooltipSectionLines(g_hoverCtx.extraModTooltipText);
+            const uint32_t col = (g_hoverCtx.extraModTooltipColor > 1U) ? g_hoverCtx.extraModTooltipColor : kColorGold;
+            for (const auto& line : extraLines) {
+                AppendNativeTooltipLine(line.c_str(), kLineScaleBody, col, true);
+            }
+        }
+
         if (cmpSlot >= 0) {
             bool hasAltWeaponSlot = false;
             if (cmpSlot <= 3) {

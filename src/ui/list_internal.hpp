@@ -544,6 +544,21 @@ struct ListWindowState {
     int32_t                scriptCanSwitch     = -2;
     int32_t                scriptStatusBar     = -2;
     int32_t                scriptWindowClosed  = -2;
+    int32_t                scriptItemTooltip   = -2;
+
+    uint32_t               paneDataGeneration  = 0;
+    struct ItemExtraTooltipCache {
+        bool        valid      = false;
+        uint32_t    gen        = 0;
+        bool        isLeft     = false;
+        int32_t     troopNo    = -1;
+        int32_t     scriptSlot = -1;
+        uint64_t    exactKey64 = 0;
+        int32_t     rank       = 0;
+        bool        hasExtra   = false;
+        uint32_t    colorArgb  = 0;
+        std::string text;
+    } itemTooltipCache{};
 
     void clearWidgetsOnly();
     void clearSessionBuffers();

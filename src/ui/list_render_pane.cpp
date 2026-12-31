@@ -185,6 +185,7 @@ void UpdatePaneHeaderHighlights(PaneState& pane) {
 } // namespace
 
 void RebuildPaneRows(ListWindowState& st, PaneState& pane, MbInventoryWindow* win) {
+    ++st.paneDataGeneration;
     IInventoryStorageAdapter* adapter = GetActiveStorageAdapter();
     if (!adapter || !win || pane.troopNo < 0) {
         pane.allRows.clear();

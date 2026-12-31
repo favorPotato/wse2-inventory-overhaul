@@ -103,7 +103,8 @@ bool CallModScriptPreservingState(int32_t scriptNo,
 bool CallModScriptPreservingState(int32_t scriptNo,
                                   const int64_t* params,
                                   int32_t numParams,
-                                  int64_t* outReg0 = nullptr);
+                                  int64_t* outReg0 = nullptr,
+                                  std::string* outS0 = nullptr);
 
 // Returns true while mbGame::unload is executing (so UI close hooks can suppress
 // gameplay callbacks during full game/save teardown).

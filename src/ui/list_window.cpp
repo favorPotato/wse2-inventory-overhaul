@@ -528,6 +528,7 @@ void ListWindowState::clearSessionBuffers() {
     leftOrderedSlots         = false;
     leftPane.orderedSlotMode = false;
     leftPane.troopNo         = -1;
+    itemTooltipCache         = {};
     tradeLedger.reset();
     slotUndo.clear();
     incomingTracker.clear();
@@ -582,6 +583,7 @@ void OnListGameUnloaded() {
         g_ui->scriptCanSwitch    = -2;
         g_ui->scriptStatusBar    = -2;
         g_ui->scriptWindowClosed = -2;
+        g_ui->scriptItemTooltip  = -2;
     }
 }
 

@@ -20,9 +20,12 @@ struct HoverTooltipContext {
     bool     isUnitConsumable       = false;
     int32_t  hoveredMaxAmmo         = 0;
     int32_t  hoveredUnitPrice       = -1;
-    bool     hasReturnReclaimPrice  = false;
-    bool     isReturnPrice          = false; // true = ui_return_price, false = ui_reclaim_price
-    int32_t  returnReclaimPrice     = 0;
+    bool        hasReturnReclaimPrice  = false;
+    bool        isReturnPrice          = false; // true = ui_return_price, false = ui_reclaim_price
+    int32_t     returnReclaimPrice     = 0;
+    bool        hasExtraModTooltip     = false;
+    std::string extraModTooltipText;
+    uint32_t    extraModTooltipColor   = 0;
 };
 
 void SetHoverTooltipContext(const HoverTooltipContext& ctx);

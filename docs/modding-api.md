@@ -343,6 +343,21 @@ Example Module System script skeleton:
  ]),
 ```
 
+### 5.5 `wse_inventory_item_extra_tooltip`
+
+- **Active when**: `use_list_inventory = 1`.
+- **Call site**: Invoked lazily (and cached across frames until pane contents or hovered row identity change) when hovering an item row in either the left or right inventory list.
+- **Arguments**:
+  - `param1 = is_left_pane` (`1` = left pane, `0` = right pane)
+  - `param2 = troop_id` (pane owner troop)
+  - `param3 = slot_no` (script inventory slot index `>= 10`, matching `1541` and `4000..4005`)
+  - `param4 = item_id`
+  - `param5 = imod` (`0..42`)
+  - `param6 = ordered_rank` (`1..N` in `4011` left ordered-slot mode, `0` otherwise)
+- **Return convention** (captured before register restoration):
+  - Set `reg0 = 0` to append nothing.
+  - Set `reg0 = 1` (default gold) or an ARGB color (`> 1`) and store text in `s0` (supports `\n` / `^` multi-line splitting and automatic CJK/ASCII spacing) to append context-specific lines to that row's hover tooltip without affecting identical items in the opposite pane.
+
 ---
 
 ## 6. Savegame Binary Format (`.sav` V1) & `.sav.locks` Sidecar

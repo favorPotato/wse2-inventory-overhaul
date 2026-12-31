@@ -476,10 +476,55 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
                     hctx.returnReclaimPrice    = retPrice;
                 }
             }
+            const int32_t gridType   = pane.isRightPane ? 0 : 1;
+            const int32_t rawSlot    = rowCopy.sourceSlots.empty() ? 0 : rowCopy.sourceSlots[0];
+            const int32_t scriptSlot = rawSlot + kNumEquipSlots;
+            const int32_t slotNo     = (rawSlot >= 0 && rawSlot < kVanillaMaxInvSlots) ? rawSlot : 0;
+
+            if (st.scriptItemTooltip == -2) {
+                st.scriptItemTooltip = FindModScriptByName("wse_inventory_item_extra_tooltip");
+            }
+            if (st.scriptItemTooltip >= 0) {
+                const bool isLeft = !pane.isRightPane;
+                auto& c = st.itemTooltipCache;
+                const bool hit = c.valid &&
+                                 c.gen == st.paneDataGeneration &&
+                                 c.isLeft == isLeft &&
+                                 c.troopNo == pane.troopNo &&
+                                 c.scriptSlot == scriptSlot &&
+                                 c.exactKey64 == rowCopy.exactKey64 &&
+                                 c.rank == rowCopy.orderedRank;
+                if (!hit) {
+                    const int64_t params[6] = {
+                        isLeft ? 1 : 0,
+                        pane.troopNo,
+                        scriptSlot,
+                        rowCopy.itemId,
+                        static_cast<int64_t>(rowCopy.imod),
+                        rowCopy.orderedRank,
+                    };
+                    int64_t reg0 = 0;
+                    std::string outS0;
+                    const bool ok = CallModScriptPreservingState(st.scriptItemTooltip, params, 6, &reg0, &outS0);
+                    c.valid      = true;
+                    c.gen        = st.paneDataGeneration;
+                    c.isLeft     = isLeft;
+                    c.troopNo    = pane.troopNo;
+                    c.scriptSlot = scriptSlot;
+                    c.exactKey64 = rowCopy.exactKey64;
+                    c.rank       = rowCopy.orderedRank;
+                    c.hasExtra   = ok && (reg0 != 0) && !outS0.empty();
+                    c.colorArgb  = (reg0 > 1) ? static_cast<uint32_t>(reg0) : 0U;
+                    c.text       = c.hasExtra ? std::move(outS0) : std::string{};
+                }
+                if (c.hasExtra) {
+                    hctx.hasExtraModTooltip   = true;
+                    hctx.extraModTooltipText  = c.text;
+                    hctx.extraModTooltipColor = c.colorArgb;
+                }
+            }
+
             SetHoverTooltipContext(hctx);
-            const int32_t gridType = pane.isRightPane ? 0 : 1;
-            const int32_t rawSlot  = rowCopy.sourceSlots.empty() ? 0 : rowCopy.sourceSlots[0];
-            const int32_t slotNo   = (rawSlot >= 0 && rawSlot < kVanillaMaxInvSlots) ? rawSlot : 0;
             InvokeEnhancedItemTooltip(win, item, cursor, gridType, slotNo, 100, st.centerTroopNo, 0, 0.0f);
             ClearHoverTooltipContext();
             st.hadItemTooltip = true;
