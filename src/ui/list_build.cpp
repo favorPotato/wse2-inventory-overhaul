@@ -327,20 +327,27 @@ void BuildPaneUi(ListWindowState& st, PaneState& pane, RglContainerWidget* root)
         SetWidgetTooltipSafe(pane.batchBtn, batchTip);
     }
 
-    constexpr float kGoldBtnH = 0.025f;
-    const float goldBtnY = kHeaderY + (kHeaderH - kGoldBtnH) * 0.5f;
-    constexpr float kGoldW = 0.124f;
+    constexpr float kGoldBtnH     = 0.025f;
+    const float goldBtnY          = kHeaderY + (kHeaderH - kGoldBtnH) * 0.5f;
+    constexpr float kGoldW        = 0.168f;
+    constexpr float kTitleGoldGap = 0.008f;
+    constexpr float kMinTitleW    = 0.048f;
     if (pane.isRightPane) {
         // Right header: [<<] [Player Title] [Gold Text] [?]
         constexpr float kHelpW = 0.024f;
         const float helpX  = ix + iw - kHelpW - 0.001f;
-        const float goldX  = helpX - 0.0135f - kGoldW;
         const float titleX = ix + kBatchW + 0.0080f;
-        pane.titleMaxW     = std::max(0.060f, goldX - titleX - 0.004f);
+        const float goldRight = helpX - 0.0100f;
+        const float goldMaxW  = std::min(kGoldW, std::max(0.080f, goldRight - titleX - kMinTitleW - kTitleGoldGap));
+        const float goldX     = goldRight - goldMaxW;
+        pane.titleX    = titleX;
+        pane.goldRight = goldRight;
+        pane.goldMaxW  = goldMaxW;
+        pane.titleMaxW = std::max(kMinTitleW, goldRight - titleX - kTitleGoldGap);
 
         pane.titleText = CreateCleanText(root, "", titleX, kHeaderY, pane.titleMaxW, kHeaderH,
                                          0.0175f, kColorInkDark, kTextFlagLeftAlign | kTextFlagSingleLine);
-        pane.goldText  = CreateCleanText(root, "", goldX, kHeaderY, kGoldW, kHeaderH,
+        pane.goldText  = CreateCleanText(root, "", goldX, kHeaderY, goldMaxW, kHeaderH,
                                          0.0148f, kColorGoldHeaderInk, kTextFlagRightAlign | kTextFlagSingleLine);
 
         st.helpBtn = CreateBeveledButton(
@@ -364,13 +371,18 @@ void BuildPaneUi(ListWindowState& st, PaneState& pane, RglContainerWidget* root)
         }
     } else {
         // Left header: [Title] [Gold Text (Trade only)] [>>]
-        const float goldX  = batchX - 0.0135f - kGoldW;
-        const float titleX = ix + 0.0080f;
-        pane.titleMaxW     = std::max(0.060f, goldX - titleX - 0.004f);
+        const float titleX    = ix + 0.0080f;
+        const float goldRight = batchX - 0.0100f;
+        const float goldMaxW  = std::min(kGoldW, std::max(0.080f, goldRight - titleX - kMinTitleW - kTitleGoldGap));
+        const float goldX     = goldRight - goldMaxW;
+        pane.titleX    = titleX;
+        pane.goldRight = goldRight;
+        pane.goldMaxW  = goldMaxW;
+        pane.titleMaxW = std::max(kMinTitleW, batchX - titleX - 0.008f);
 
-        pane.titleText = CreateCleanText(root, "", titleX, kHeaderY, iw - kBatchW - 0.016f, kHeaderH,
+        pane.titleText = CreateCleanText(root, "", titleX, kHeaderY, pane.titleMaxW, kHeaderH,
                                          0.0175f, kColorInkDark, kTextFlagLeftAlign | kTextFlagSingleLine);
-        pane.goldText  = CreateCleanText(root, "", goldX, kHeaderY, kGoldW, kHeaderH,
+        pane.goldText  = CreateCleanText(root, "", goldX, kHeaderY, goldMaxW, kHeaderH,
                                          0.0148f, kColorGoldHeaderInk, kTextFlagRightAlign | kTextFlagSingleLine);
     }
 

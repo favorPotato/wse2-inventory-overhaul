@@ -350,7 +350,10 @@ struct PaneState {
     float                      tabH                  = kTabH;
     float                      sbW                   = 0.0046f;
     float                      sbX                   = 0.0f;
+    float                      titleX                = 0.0f;
     float                      titleMaxW             = 0.130f;
+    float                      goldRight             = 0.0f;
+    float                      goldMaxW              = 0.168f;
     float                      searchInputStartX     = 0.0f;
     float                      footerCapW            = 0.0f;
     float                      footerWtW             = 0.0f;

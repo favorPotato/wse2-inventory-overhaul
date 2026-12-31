@@ -755,28 +755,43 @@ void UpdatePaneHeaderTitlesAndGold(ListWindowState& st, MbInventoryWindow* win) 
     MbGame* game = GetGame();
     if (!game || !win) return;
     const float aspect = GetAspectComp();
-    constexpr float kTitleFontH = 0.0175f;
+    constexpr float kTitleFontH   = 0.0175f;
+    constexpr float kTitleGoldGap = 0.008f;
+    constexpr float kMinTitleW    = 0.048f;
     const RglVector2 titleSize{kTitleFontH * aspect, kTitleFontH};
 
-    auto showGoldText = [&](RglWidget* goldWgt, int32_t goldAmount) {
-        if (!goldWgt) return;
+    auto showGoldText = [&](RglWidget* goldWgt, int32_t goldAmount) -> float {
+        if (!goldWgt) return 0.0f;
         const std::string curStr = FormatCurrencyNative(goldAmount);
+        const std::string fullGold = FormatLoc1Str("ui_money_value", "Money: %s", curStr.c_str());
         const float goldW = goldWgt->upperRight().x;
-        FitSingleLineTextToWidget(goldWgt,
-            FormatLoc1Str("ui_money_value", "Money: %s", curStr.c_str()),
-            goldW - 0.002f, 0.0148f, 0.78f, aspect);
+        FitSingleLineTextToWidget(goldWgt, fullGold, goldW - 0.002f, 0.0148f, 0.65f, aspect);
         AlignWidgetTextInkRight(goldWgt, goldW, true);
         goldWgt->show();
+        RglVector4 bMin{}, bMax{};
+        if (GetWidgetTextInkBounds(goldWgt, bMin, bMax) && bMax.x > bMin.x) {
+            return bMax.x - bMin.x;
+        }
+        return MeasureTextWidth(fullGold, goldWgt->textSize());
+    };
+
+    auto calcTitleMaxW = [&](const PaneState& pane, bool showingGold, float measuredGoldW) -> float {
+        if (!showingGold) {
+            return pane.titleMaxW;
+        }
+        const float avail = (pane.goldRight - measuredGoldW - kTitleGoldGap) - pane.titleX;
+        return std::max(kMinTitleW, std::min(pane.titleMaxW, avail));
     };
 
     if (const MbTroop* player = game->getTroopSafe(st.rightPane.troopNo)) {
+        const float rightGoldW = showGoldText(st.rightPane.goldText, player->gold());
         if (st.rightPane.titleText) {
+            const float rightTitleMaxW = calcTitleMaxW(st.rightPane, true, rightGoldW);
             const std::string pName = TruncateSingleLineWithEllipsis(
-                GetTroopDisplayName(player), st.rightPane.titleMaxW, titleSize);
+                GetTroopDisplayName(player), rightTitleMaxW, titleSize);
             SetWidgetTextSafe(st.rightPane.titleText, pName);
             AlignWidgetTextInkLeft(st.rightPane.titleText, 0.0f, true);
         }
-        showGoldText(st.rightPane.goldText, player->gold());
     }
 
     const bool showLeftGold = (st.originalMode == kInvModeTrade);
@@ -800,16 +815,17 @@ void UpdatePaneHeaderTitlesAndGold(ListWindowState& st, MbInventoryWindow* win) 
         leftTitle = TrimTrailingSpaces(LocText("ui_dump", "Discard"));
     }
 
-    if (st.leftPane.titleText) {
-        const float maxW = showLeftGold ? st.leftPane.titleMaxW : (st.leftPane.innerW - 0.052f);
-        SetWidgetTextSafe(st.leftPane.titleText, TruncateSingleLineWithEllipsis(leftTitle, maxW, titleSize));
-        AlignWidgetTextInkLeft(st.leftPane.titleText, 0.0f, true);
-    }
+    float leftGoldW = 0.0f;
     if (showLeftGold) {
         const MbTroop* merchant = game->getTroopSafe(st.leftPane.troopNo);
-        showGoldText(st.leftPane.goldText, merchant ? merchant->gold() : 0);
+        leftGoldW = showGoldText(st.leftPane.goldText, merchant ? merchant->gold() : 0);
     } else {
         if (st.leftPane.goldText) st.leftPane.goldText->hide();
+    }
+    if (st.leftPane.titleText) {
+        const float maxW = calcTitleMaxW(st.leftPane, showLeftGold, leftGoldW);
+        SetWidgetTextSafe(st.leftPane.titleText, TruncateSingleLineWithEllipsis(leftTitle, maxW, titleSize));
+        AlignWidgetTextInkLeft(st.leftPane.titleText, 0.0f, true);
     }
 }
 
