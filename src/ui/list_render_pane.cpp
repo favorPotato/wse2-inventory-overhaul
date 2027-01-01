@@ -2,6 +2,7 @@
 #include "core/config.hpp"
 #include "core/dyn_hooks.hpp"
 #include "core/storage_adapter.hpp"
+#include "ui/text_format.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -646,7 +647,7 @@ void UpdatePaneHeaderTitlesAndGold(ListWindowState& st, MbInventoryWindow* win) 
         if (const MbTroop* c = game->getTroopSafe(st.leftPane.troopNo)) {
             leftTitle = GetTroopDisplayName(c);
         }
-        if (leftTitle.empty()) leftTitle = TrimTrailingSpaces(LocText("ui_chest", "Chest"));
+        leftTitle = ResolveChestDisplayTitle(leftTitle, TrimTrailingSpaces(LocText("ui_chest", "Chest")));
     } else {
         leftTitle = TrimTrailingSpaces(LocText("ui_dump", "Discard"));
     }

@@ -47,4 +47,8 @@ bool RewriteLocSingleNumberLine(const std::string& line,
 // Formats a single-unit consumable weight ("%.1f" for >= 0.095, "%.2f" min 0.01 for smaller > 0).
 std::string FormatUnitConsumableWeight(float unitWeight);
 
+// Returns `fallbackChest` when a chest troop's display name is empty, whitespace-only,
+// or a Warband untranslated internal placeholder prefixed with "{!}".
+std::string ResolveChestDisplayTitle(const std::string& troopName, const std::string& fallbackChest);
+
 } // namespace wse2inv

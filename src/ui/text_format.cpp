@@ -324,4 +324,22 @@ std::string FormatUnitConsumableWeight(float unitWeight) {
     return std::string(buf);
 }
 
+std::string ResolveChestDisplayTitle(const std::string& troopName, const std::string& fallbackChest) {
+    size_t start = 0;
+    while (start < troopName.size()) {
+        const char c = troopName[start];
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+            ++start;
+        } else {
+            break;
+        }
+    }
+    const size_t rem = troopName.size() - start;
+    if (rem == 0) return fallbackChest;
+    if (rem >= 3 && troopName[start] == '{' && troopName[start + 1] == '!' && troopName[start + 2] == '}') {
+        return fallbackChest;
+    }
+    return troopName;
+}
+
 } // namespace wse2inv

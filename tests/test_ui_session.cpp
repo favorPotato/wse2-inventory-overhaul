@@ -1091,6 +1091,22 @@ int TestUnitConsumableTooltipRewriting() {
     return 0;
 }
 
+int TestResolveChestDisplayTitle() {
+    const std::string fallback = "箱 子";
+    CHECK(ResolveChestDisplayTitle("", fallback) == fallback);
+    CHECK(ResolveChestDisplayTitle("   \t ", fallback) == fallback);
+    CHECK(ResolveChestDisplayTitle("{!}", fallback) == fallback);
+    CHECK(ResolveChestDisplayTitle("{!}household possessions", fallback) == fallback);
+    CHECK(ResolveChestDisplayTitle("{!}Town 1 Seneschal", fallback) == fallback);
+    CHECK(ResolveChestDisplayTitle("  {!}Bonus Chest", fallback) == fallback);
+    CHECK(ResolveChestDisplayTitle("领 主 管 家 莱 斯 · 布 拉 尼 加", fallback) == "领 主 管 家 莱 斯 · 布 拉 尼 加");
+    CHECK(ResolveChestDisplayTitle("Storage Chest", fallback) == "Storage Chest");
+    CHECK(ResolveChestDisplayTitle("{! Custom", fallback) == "{! Custom");
+
+    ++g_passed;
+    return 0;
+}
+
 } // namespace
 
 int main() {
@@ -1111,6 +1127,7 @@ int main() {
     if (TestCategoryAndEquipSlotClassification() != 0) return 1;
     if (TestFormatLocTemplate() != 0) return 1;
     if (TestUnitConsumableTooltipRewriting() != 0) return 1;
+    if (TestResolveChestDisplayTitle() != 0) return 1;
 
     std::printf("[test_ui_session] All %d UI session model test suites PASSED!\n", g_passed);
     return 0;
