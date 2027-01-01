@@ -15,6 +15,9 @@ struct HoverTooltipContext {
     int32_t  selectedWeaponSlot     = -1;
     int32_t  hoveredQuantity        = 1;
     float    hoveredUnitWeight      = 0.0f;
+    bool     isUnitConsumable       = false;
+    int32_t  hoveredMaxAmmo         = 0;
+    int32_t  hoveredUnitPrice       = -1;
     bool     hasReturnReclaimPrice  = false;
     bool     isReturnPrice          = false; // true = ui_return_price, false = ui_reclaim_price
     int32_t  returnReclaimPrice     = 0;

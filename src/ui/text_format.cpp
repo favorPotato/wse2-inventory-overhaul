@@ -242,4 +242,86 @@ std::string FormatLocTemplate(const std::string& tmpl, const LocFormatArg* args,
     return out;
 }
 
+bool RewriteLocSingleNumberLine(const std::string& line,
+                                const std::string& tmpl,
+                                const std::string& replacementNumber,
+                                std::string& outRewritten) {
+    if (line.empty() || tmpl.empty() || replacementNumber.empty()) return false;
+
+    const size_t tn = tmpl.size();
+    size_t specStart = std::string::npos;
+    size_t specEnd   = std::string::npos;
+    for (size_t i = 0; i < tn; ++i) {
+        if (tmpl[i] != '%') continue;
+        if (i + 1 < tn && tmpl[i + 1] == '%') {
+            ++i;
+            continue;
+        }
+        size_t j = i + 1;
+        while (j < tn && (tmpl[j] == '+' || tmpl[j] == '-' || tmpl[j] == ' ' ||
+                          tmpl[j] == '.' || (tmpl[j] >= '0' && tmpl[j] <= '9'))) {
+            ++j;
+        }
+        if (j < tn && (tmpl[j] == 'd' || tmpl[j] == 'i' || tmpl[j] == 'u' || tmpl[j] == 'f' || tmpl[j] == 'g')) {
+            specStart = i;
+            specEnd   = j + 1;
+            break;
+        }
+    }
+    if (specStart == std::string::npos || specStart == 0U) return false;
+
+    auto trimRightSpaces = [](std::string s) {
+        while (!s.empty() && s.back() == ' ') s.pop_back();
+        return s;
+    };
+
+    const std::string prefix     = tmpl.substr(0, specStart);
+    const std::string suffixOrig = tmpl.substr(specEnd);
+    const std::string suffixTrim = trimRightSpaces(suffixOrig);
+    const std::string lineTrim   = trimRightSpaces(line);
+
+    if (lineTrim.size() <= prefix.size() + suffixTrim.size()) return false;
+    if (lineTrim.compare(0, prefix.size(), prefix) != 0) return false;
+    if (!suffixTrim.empty() &&
+        lineTrim.compare(lineTrim.size() - suffixTrim.size(), suffixTrim.size(), suffixTrim) != 0) {
+        return false;
+    }
+
+    size_t midStart = prefix.size();
+    size_t midEnd   = lineTrim.size() - suffixTrim.size();
+    while (midStart < midEnd && lineTrim[midStart] == ' ') ++midStart;
+    while (midEnd > midStart && lineTrim[midEnd - 1] == ' ') --midEnd;
+    if (midStart >= midEnd) return false;
+
+    bool hasDigit = false;
+    for (size_t k = midStart; k < midEnd; ++k) {
+        const char c = lineTrim[k];
+        if (c >= '0' && c <= '9') {
+            hasDigit = true;
+        } else if (c != '.' && c != ',' && c != '+' && c != '-') {
+            return false;
+        }
+    }
+    if (!hasDigit) return false;
+
+    outRewritten.clear();
+    outRewritten.reserve(prefix.size() + replacementNumber.size() + suffixOrig.size());
+    outRewritten.append(prefix);
+    outRewritten.append(replacementNumber);
+    outRewritten.append(suffixOrig);
+    return true;
+}
+
+std::string FormatUnitConsumableWeight(float unitWeight) {
+    if (unitWeight <= 0.0f) return "0.0";
+    char buf[32]{};
+    if (unitWeight < 0.095f) {
+        const float clamped = std::max(0.01f, unitWeight);
+        std::snprintf(buf, sizeof(buf), "%.2f", static_cast<double>(clamped));
+    } else {
+        std::snprintf(buf, sizeof(buf), "%.1f", static_cast<double>(unitWeight));
+    }
+    return std::string(buf);
+}
+
 } // namespace wse2inv

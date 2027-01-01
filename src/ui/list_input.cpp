@@ -433,6 +433,9 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
             hctx.selectedWeaponSlot  = (st.selectedEquipSlot >= 0 && st.selectedEquipSlot <= 3) ? st.selectedEquipSlot : -1;
             hctx.hoveredQuantity     = rowCopy.quantity;
             hctx.hoveredUnitWeight   = rowCopy.unitWeight;
+            hctx.isUnitConsumable    = rowCopy.isConsumableUnitStacked;
+            hctx.hoveredMaxAmmo      = rowCopy.maxAmmo;
+            hctx.hoveredUnitPrice    = rowCopy.unitPrice;
             if (st.originalMode == kInvModeTrade && rowCopy.isSessionIncoming) {
                 const int32_t retPrice = st.tradeLedger.previewReturnPrice(rowCopy.exactKey64, pane.isRightPane);
                 if (retPrice >= 0) {

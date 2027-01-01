@@ -1,7 +1,9 @@
 #include "ui/tooltip_cmp.hpp"
+#include "core/config.hpp"
 #include "core/hook.hpp"
 #include "core/storage_adapter.hpp"
 #include "ui/rgl_utils.hpp"
+#include "ui/text_format.hpp"
 #include "ui/list_window.hpp"
 
 #include <algorithm>
@@ -705,6 +707,77 @@ void SanitizeShowTooltipArgs(int32_t& gridType, int32_t& slotNo) {
     }
 }
 
+void RewriteUnitConsumableTooltipLines(const MbItem& item, const HoverTooltipContext& ctx) {
+    if (!g_gameBase || !g_config.stack_consumables_by_unit || !ctx.active ||
+        ctx.isFromEquipmentSlot || !ctx.isUnitConsumable || ctx.hoveredMaxAmmo <= 0) {
+        return;
+    }
+    auto* wm = GamePtr<RglWindowManager*>(rva::g_windowManager);
+    if (!wm) return;
+
+    const int32_t lineCount = std::min(wm->tooltipCurLine(), kTooltipMaxLines);
+    if (lineCount <= 0) return;
+
+    const int32_t rem = std::max(0, ctx.hoveredMaxAmmo - static_cast<int32_t>(item.getConsumedAmmo()));
+    const std::string ammoLine = "(" + std::to_string(rem) + " / " + std::to_string(ctx.hoveredMaxAmmo) + ")";
+    const std::string buyTmpl  = LocText("ui_buying_price", "Buying price: %d");
+    const std::string sellTmpl = LocText("ui_sell_price", "Sell price: %d");
+    const std::string wtTmpl   = LocText("ui_weight", "Weight: %2.1f");
+    const std::string unitPriceStr =
+        (ctx.hoveredUnitPrice >= 0) ? std::to_string(ctx.hoveredUnitPrice) : std::string{};
+    const std::string unitWeightStr =
+        (ctx.hoveredUnitWeight > 0.0f) ? FormatUnitConsumableWeight(ctx.hoveredUnitWeight) : std::string{};
+
+    struct CapturedLine {
+        std::string text;
+        float       scale    = kLineScaleBody;
+        uint32_t    color    = kColorNormal;
+        bool        centered = true;
+    };
+    std::vector<CapturedLine> kept;
+    kept.reserve(static_cast<size_t>(lineCount));
+
+    RglString* lines    = wm->tooltipLines();
+    float*     sizes    = wm->tooltipFontSizes();
+    uint32_t*  colors   = wm->tooltipColors();
+    bool*      centered = wm->tooltipCentered();
+
+    bool changed       = false;
+    bool strippedAmmo  = false;
+    bool rewrotePrice  = false;
+    bool rewroteWeight = false;
+
+    for (int32_t i = 0; i < lineCount; ++i) {
+        std::string text(lines[i].c_str());
+        if (!strippedAmmo && TrimTrailingSpaces(text) == ammoLine) {
+            strippedAmmo = true;
+            changed      = true;
+            continue;
+        }
+        std::string rewritten;
+        if (!rewrotePrice && !unitPriceStr.empty() &&
+            (RewriteLocSingleNumberLine(text, buyTmpl, unitPriceStr, rewritten) ||
+             RewriteLocSingleNumberLine(text, sellTmpl, unitPriceStr, rewritten))) {
+            text         = std::move(rewritten);
+            rewrotePrice = true;
+            changed      = true;
+        } else if (!rewroteWeight && !unitWeightStr.empty() &&
+                   RewriteLocSingleNumberLine(text, wtTmpl, unitWeightStr, rewritten)) {
+            text          = std::move(rewritten);
+            rewroteWeight = true;
+            changed       = true;
+        }
+        kept.push_back(CapturedLine{std::move(text), sizes[i], colors[i], centered[i]});
+    }
+
+    if (!changed) return;
+
+    wm->tooltipCurLine() = 0;
+    for (const auto& c : kept) {
+        AppendNativeTooltipLine(c.text.c_str(), c.scale, c.color, c.centered);
+    }
+}
+
 void HookShowItemTooltip(MbInventoryWindow* win,
                          const MbItem* item,
                          const RglVector2* pos,
@@ -772,6 +845,8 @@ void HookShowItemTooltip(MbInventoryWindow* win,
     }
 
     if (g_hoverCtx.active) {
+        RewriteUnitConsumableTooltipLines(*item, g_hoverCtx);
+
         if (!nativePrintedReturnReclaim && g_hoverCtx.hasReturnReclaimPrice && g_hoverCtx.returnReclaimPrice > 0) {
             const char* pKey = g_hoverCtx.isReturnPrice ? "ui_return_price" : "ui_reclaim_price";
             const char* pFb  = g_hoverCtx.isReturnPrice ? "Return price: %d" : "Reclaim price: %d";

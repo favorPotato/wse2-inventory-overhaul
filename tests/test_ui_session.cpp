@@ -1062,6 +1062,35 @@ int TestDrawerWheelStepAndReturnOffsetInvariants() {
     return 0;
 }
 
+int TestUnitConsumableTooltipRewriting() {
+    std::string out;
+    // EN / CNS / FR buying & selling price rewrites
+    CHECK(RewriteLocSingleNumberLine("Buying price: 50", "Buying price: %d", "1", out));
+    CHECK(out == "Buying price: 1");
+    CHECK(RewriteLocSingleNumberLine("Sell price: 240", "Sell price: %d", "5", out));
+    CHECK(out == "Sell price: 5");
+    CHECK(RewriteLocSingleNumberLine("购 买 价 格 ： 50", "购 买 价 格 ： %d", "1", out));
+    CHECK(out == "购 买 价 格 ： 1");
+    CHECK(RewriteLocSingleNumberLine("Prix d'achat : 120", "Prix d'achat : %d", "2", out));
+    CHECK(out == "Prix d'achat : 2");
+
+    // Non-numeric text (e.g. Buying price: Free) must NOT be rewritten
+    CHECK(!RewriteLocSingleNumberLine("Buying price: Free", "Buying price: %d", "1", out));
+    CHECK(!RewriteLocSingleNumberLine("Return price: 1", "Buying price: %d", "2", out));
+
+    // Weight rewrite preserves localized template suffix (including CNS trailing space)
+    CHECK(RewriteLocSingleNumberLine("Weight: 30.0", "Weight: %2.1f", FormatUnitConsumableWeight(0.6f), out));
+    CHECK(out == "Weight: 0.6");
+    CHECK(RewriteLocSingleNumberLine("重 量 ： 30.0 ", "重 量 ： %2.1f ", FormatUnitConsumableWeight(0.6f), out));
+    CHECK(out == "重 量 ： 0.6 ");
+    CHECK(RewriteLocSingleNumberLine("Weight: 1.0", "Weight: %2.1f", FormatUnitConsumableWeight(0.02f), out));
+    CHECK(out == "Weight: 0.02");
+    CHECK(FormatUnitConsumableWeight(0.001f) == "0.01");
+
+    ++g_passed;
+    return 0;
+}
+
 } // namespace
 
 int main() {
@@ -1081,6 +1110,7 @@ int main() {
     if (TestDrawerWheelStepAndReturnOffsetInvariants() != 0) return 1;
     if (TestCategoryAndEquipSlotClassification() != 0) return 1;
     if (TestFormatLocTemplate() != 0) return 1;
+    if (TestUnitConsumableTooltipRewriting() != 0) return 1;
 
     std::printf("[test_ui_session] All %d UI session model test suites PASSED!\n", g_passed);
     return 0;

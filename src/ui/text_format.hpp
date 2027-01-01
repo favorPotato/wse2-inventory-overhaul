@@ -36,4 +36,15 @@ struct LocFormatArg {
 
 std::string FormatLocTemplate(const std::string& tmpl, const LocFormatArg* args, size_t argCount);
 
+// Matches a localized single-number template (e.g. "Buying price: %d", "Weight: %2.1f",
+// "重 量 ： %2.1f ") against `line`. When the placeholder contains a numeric token, replaces
+// it with `replacementNumber` into `outRewritten` and returns true.
+bool RewriteLocSingleNumberLine(const std::string& line,
+                                const std::string& tmpl,
+                                const std::string& replacementNumber,
+                                std::string& outRewritten);
+
+// Formats a single-unit consumable weight ("%.1f" for >= 0.095, "%.2f" min 0.01 for smaller > 0).
+std::string FormatUnitConsumableWeight(float unitWeight);
+
 } // namespace wse2inv
