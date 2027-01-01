@@ -58,9 +58,12 @@ RglMaterial* g_skinSlotWellMaterial = nullptr; // render_order = 13, opaque, no-
 RglMaterial* g_skinPanelMaterial    = nullptr; // render_order = 1, blend (bucket 13: frames/buttons)
 bool         g_deviceHooksDone      = false;
 
-using DeviceLifecycleFn = HRESULT(*)(void* d3dApp);
+using DeviceLifecycleFn = void(*)(void* d3dApp);
 DeviceLifecycleFn g_origDeleteDeviceObjects  = nullptr;
 DeviceLifecycleFn g_origRestoreDeviceObjects = nullptr;
+DeviceLifecycleFn g_origReset3DEnvironment   = nullptr;
+
+constexpr uintptr_t kD3dAppObjectsRestoredOffset = 0xcf; // CD3DApplication::m_bDeviceObjectsRestored
 
 // Helper offsets inside verified 0x120B rglTexture & 0x278B rglMaterial
 inline void** TexArraySlot(RglTexture* tex) {
@@ -282,29 +285,45 @@ RglMaterial* CreateDynamicMaterial(void* resMgr, const char* name, const RglStri
     return mat;
 }
 
-HRESULT HookDeleteDeviceObjects(void* d3dApp) {
-    ReleaseIconAtlasD3DTexture();
-    return g_origDeleteDeviceObjects ? g_origDeleteDeviceObjects(d3dApp) : S_OK;
+void RebuildAtlasTextures() {
+    if (g_atlasRglTexture) {
+        UploadAtlasIntoRglTexture(g_atlasRglTexture);
+        BindMaterialTexture(g_atlasMaterial, g_atlasRglTexture);
+        BindMaterialTexture(g_panelMaterial, g_atlasRglTexture);
+        BindMaterialTexture(g_overlayPanelMaterial, g_atlasRglTexture);
+        BindMaterialTexture(g_opaquePopupMaterial, g_atlasRglTexture);
+    }
+    if (g_skinRglTexture) {
+        UploadSkinIntoRglTexture(g_skinRglTexture);
+        BindMaterialTexture(g_skinBackdropMaterial, g_skinRglTexture);
+        BindMaterialTexture(g_skinSlotWellMaterial, g_skinRglTexture);
+        BindMaterialTexture(g_skinPanelMaterial, g_skinRglTexture);
+    }
 }
 
-HRESULT HookRestoreDeviceObjects(void* d3dApp) {
-    const HRESULT hr = g_origRestoreDeviceObjects ? g_origRestoreDeviceObjects(d3dApp) : S_OK;
-    if (SUCCEEDED(hr)) {
-        if (g_atlasRglTexture) {
-            UploadAtlasIntoRglTexture(g_atlasRglTexture);
-            BindMaterialTexture(g_atlasMaterial, g_atlasRglTexture);
-            BindMaterialTexture(g_panelMaterial, g_atlasRglTexture);
-            BindMaterialTexture(g_overlayPanelMaterial, g_atlasRglTexture);
-            BindMaterialTexture(g_opaquePopupMaterial, g_atlasRglTexture);
-        }
-        if (g_skinRglTexture) {
-            UploadSkinIntoRglTexture(g_skinRglTexture);
-            BindMaterialTexture(g_skinBackdropMaterial, g_skinRglTexture);
-            BindMaterialTexture(g_skinSlotWellMaterial, g_skinRglTexture);
-            BindMaterialTexture(g_skinPanelMaterial, g_skinRglTexture);
-        }
+void HookDeleteDeviceObjects(void* d3dApp) {
+    ReleaseIconAtlasD3DTexture();
+    if (g_origDeleteDeviceObjects) {
+        g_origDeleteDeviceObjects(d3dApp);
     }
-    return hr;
+}
+
+void HookRestoreDeviceObjects(void* d3dApp) {
+    if (g_origRestoreDeviceObjects) {
+        g_origRestoreDeviceObjects(d3dApp);
+    }
+    RebuildAtlasTextures();
+}
+
+void HookReset3DEnvironment(void* d3dApp) {
+    ReleaseIconAtlasD3DTexture();
+    if (g_origReset3DEnvironment) {
+        g_origReset3DEnvironment(d3dApp);
+    }
+    if (d3dApp && *reinterpret_cast<const uint8_t*>(
+            static_cast<const uint8_t*>(d3dApp) + kD3dAppObjectsRestoredOffset) != 0) {
+        RebuildAtlasTextures();
+    }
 }
 
 } // namespace
@@ -325,7 +344,14 @@ bool InstallAtlasDeviceHooks() {
         sizeof(prolog::CD3DApplication_RestoreDeviceObjects),
         &HookRestoreDeviceObjects,
         &g_origRestoreDeviceObjects);
-    g_deviceHooksDone = (okDel && okRes);
+    const bool okReset = InstallHookT(
+        "CD3DApplication::Reset3DEnvironment",
+        rva::CD3DApplication_Reset3DEnvironment,
+        prolog::CD3DApplication_Reset3DEnvironment,
+        sizeof(prolog::CD3DApplication_Reset3DEnvironment),
+        &HookReset3DEnvironment,
+        &g_origReset3DEnvironment);
+    g_deviceHooksDone = (okDel && okRes && okReset);
     return g_deviceHooksDone;
 }
 
