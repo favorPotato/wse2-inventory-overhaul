@@ -181,7 +181,6 @@ def extract_take_food_locals(cons: Sequence[Op], *, label_prefix: str = "village
 def render_lua_config(data: dict) -> str:
     lines: List[str] = [
         "return {",
-        f'    source_version = "{data["source_version"]}",',
         "    symbols = {",
     ]
     for section in ("items", "troops", "parties", "scripts", "skills", "globals", "factions"):
@@ -205,7 +204,7 @@ def render_lua_config(data: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def extract_generated_data(ctx: PatchContext, source_version: str = "auto") -> dict:
+def extract_generated_data(ctx: PatchContext) -> dict:
     scenes_path = os.path.join(ctx.mod_dir, "scenes.txt")
     scenes_text = ctx.scenes.render() if ctx.scenes is not None else None
     raw_town_exc = extract_scene_chest_exceptions(
@@ -254,7 +253,6 @@ def extract_generated_data(ctx: PatchContext, source_version: str = "auto") -> d
         return {k: table[k] for k in keys if k in table}
 
     return {
-        "source_version": source_version,
         "symbols": {
             "items": _pick(ctx.syms.items, GEN_ITEMS),
             "troops": _pick(ctx.syms.troops, troop_keys),
@@ -269,7 +267,7 @@ def extract_generated_data(ctx: PatchContext, source_version: str = "auto") -> d
     }
 
 
-def extract_generated_config(mod_dir: str, source_version: str = "auto") -> str:
+def extract_generated_config(mod_dir: str) -> str:
     """Offline extractor returning generated `lua/wse2_inv_pop/config_generated.lua` source."""
     ctx = PatchContext(mod_dir, dry_run=True)
-    return render_lua_config(extract_generated_data(ctx, source_version=source_version))
+    return render_lua_config(extract_generated_data(ctx))

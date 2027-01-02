@@ -1,6 +1,6 @@
 # 潘德 + 她城 极薄闭源 `.txt` 适配器样板 (`pop_tacheng`)
 
-本目录是 `wse2-inventory-overhaul` 新三层架构的真实模组落地样板，已在潘德 + 她城 `12.29` 文本上实证通过。
+本目录是 `wse2-inventory-overhaul` 新三层架构的真实模组落地样板，面向潘德 + 她城（PoP 3.9.5 增强版）闭源文本适配。
 
 ## 三层职责划分
 
@@ -48,7 +48,7 @@ python integrations/examples/pop_tacheng/patch.py restore "<mod_dir>"
 使用环境变量 `POP_TACHENG_MOD_DIR` 指定真实模组目录（测试会自动复制到临时目录操作，绝不修改原始目录；未设置时优雅跳过实模组用例）：
 
 ```bash
-POP_TACHENG_MOD_DIR="<path_to_12.29>" uv run --with lupa python integrations/examples/pop_tacheng/tests/test_pop_tacheng_patch.py
+POP_TACHENG_MOD_DIR="<path_to_mod>" uv run --with lupa python integrations/examples/pop_tacheng/tests/test_pop_tacheng_patch.py
 ```
 
 ## 升级新版本模组时的维护步骤

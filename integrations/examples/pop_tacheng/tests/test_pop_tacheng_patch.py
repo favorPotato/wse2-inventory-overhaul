@@ -178,7 +178,7 @@ class PopTachengRealModTests(unittest.TestCase):
             self.assertEqual(snapshot_tree(mod_dir), orig_snapshot, "verify() must not modify any file")
 
             # Verify offline extractor output matches expected exemptions & chest exceptions.
-            cfg_lua = extract_generated_config(mod_dir, source_version="12.29")
+            cfg_lua = extract_generated_config(mod_dir)
             self.assertIn("p_castle_49", cfg_lua)
             self.assertIn("p_castle_67", cfg_lua)
 

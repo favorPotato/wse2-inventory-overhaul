@@ -1,5 +1,4 @@
 return {
-    source_version = "12.29",
     symbols = {
         items = {
             itm_spice = 83,

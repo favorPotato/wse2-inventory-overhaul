@@ -1,4 +1,4 @@
-"""Ultra-thin closed-source .txt adapter for Prophesy of Pendor + TaCheng (12.29 verified).
+"""Ultra-thin closed-source .txt adapter for Prophesy of Pendor + TaCheng.
 
 Design goals (3-layer architecture):
 - Zero new scripts in `scripts.txt` (all dynamic logic lives in Lua).
@@ -53,8 +53,7 @@ MOD_WSE2_INV_INI = (
 class PopTachengAdapter(PatchAdapter):
     """Thin Warband `.txt` adapter for Prophesy of Pendor + TaCheng."""
 
-    def __init__(self, source_version: str = "12.29") -> None:
-        self.source_version = source_version
+    def __init__(self) -> None:
         super().__init__(
             name="pop_tacheng",
             patch_txt=self._patch_txt,
@@ -91,7 +90,7 @@ class PopTachengAdapter(PatchAdapter):
     def _generated_files(self, ctx: PatchContext) -> Dict[str, Union[str, bytes]]:
         # Run extractor against the baseline dir (ctx.mod_dir), never mutating source files.
         baseline_ctx = PatchContext(ctx.mod_dir, dry_run=True)
-        cfg_src = render_lua_config(extract_generated_data(baseline_ctx, source_version=self.source_version))
+        cfg_src = render_lua_config(extract_generated_data(baseline_ctx))
         return {
             "lua/wse2_inv_pop/config_generated.lua": cfg_src,
             "wse2_inv.ini": MOD_WSE2_INV_INI,
@@ -106,7 +105,7 @@ class PopTachengAdapter(PatchAdapter):
             raise PatchError("menus.txt missing")
         trgs = locate_triggers(ctx)
         sts = locate_simple_triggers(ctx)
-        gen = extract_generated_data(ctx, source_version=self.source_version)
+        gen = extract_generated_data(ctx)
         take_m = ctx.menus.get("menu_village_take_food")
         _, take_opt = find_unique_menu_option(take_m, lambda o: o.name == "mno_take_supplies", "take_supplies")
         elder_var, slot_var = extract_take_food_locals(take_opt.cons, label_prefix="verify:village_take_food")
