@@ -47,3 +47,4 @@ ui_inv_level_value|Poziom %d
 ui_inv_stat_ammo|Amunicja
 ui_inv_stat_shot_speed|Prędkość pocisku
 ui_inv_locked_unlock_tip|Zablokowane (kliknij, aby odblokować)
+ui_inv_cat_total_items|Łącznie sztuk: %d

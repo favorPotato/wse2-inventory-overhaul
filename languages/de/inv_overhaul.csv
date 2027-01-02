@@ -47,3 +47,4 @@ ui_inv_level_value|Stufe %d
 ui_inv_stat_ammo|Munition
 ui_inv_stat_shot_speed|Schussgeschw.
 ui_inv_locked_unlock_tip|Gesperrt (Klicken zum Entsperren)
+ui_inv_cat_total_items|Gegenstände gesamt: %d

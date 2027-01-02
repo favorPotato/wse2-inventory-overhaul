@@ -47,3 +47,4 @@ ui_inv_level_value|%d. szint
 ui_inv_stat_ammo|Lőszer
 ui_inv_stat_shot_speed|Lövedéksebesség
 ui_inv_locked_unlock_tip|Zárolva (kattints a feloldáshoz)
+ui_inv_cat_total_items|Összes darab: %d

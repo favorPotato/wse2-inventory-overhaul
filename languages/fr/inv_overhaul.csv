@@ -47,3 +47,4 @@ ui_inv_level_value|Niveau %d
 ui_inv_stat_ammo|Munitions
 ui_inv_stat_shot_speed|Vitesse de tir
 ui_inv_locked_unlock_tip|Verrouillé (cliquer pour déverrouiller)
+ui_inv_cat_total_items|Total d'objets : %d

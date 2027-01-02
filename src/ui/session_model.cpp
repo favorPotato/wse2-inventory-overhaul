@@ -388,11 +388,18 @@ std::vector<VisualItemRow> BuildVisualRows(const std::vector<RawVisualInputEntry
 
 CategoryCounts ComputeCategoryCounts(const std::vector<VisualItemRow>& rows) {
     CategoryCounts res{};
+    auto addSat = [](int32_t& dst, int32_t delta) {
+        if (delta <= 0) return;
+        const int64_t sum = static_cast<int64_t>(dst) + static_cast<int64_t>(delta);
+        dst = (sum > INT32_MAX) ? INT32_MAX : static_cast<int32_t>(sum);
+    };
     for (const auto& r : rows) {
         ++res.counts[static_cast<int>(UiCategory::All)];
+        addSat(res.itemTotals[static_cast<int>(UiCategory::All)], r.quantity);
         const int idx = static_cast<int>(r.category);
         if (idx > 0 && idx < 5) {
             ++res.counts[idx];
+            addSat(res.itemTotals[idx], r.quantity);
         }
     }
     return res;

@@ -47,3 +47,4 @@ ui_inv_level_value|Seviye %d
 ui_inv_stat_ammo|Mühimmat
 ui_inv_stat_shot_speed|Uçuş Hızı
 ui_inv_locked_unlock_tip|Kilitli (açmak için tıklayın)
+ui_inv_cat_total_items|Toplam eşya: %d

@@ -19,15 +19,17 @@ int32_t g_nextChestTroopNo = -1;
 
 namespace {
 
-StatusBarOverride g_statusBarOverride{};
-LeftTitleOverride g_leftTitleOverride{};
+StatusBarOverride        g_statusBarOverride{};
+StatusBarTooltipOverride g_statusBarTooltipOverride{};
+LeftTitleOverride        g_leftTitleOverride{};
 
 } // namespace
 
 namespace dyn_internal {
 
 void ResetTransientSessionState() {
-    g_statusBarOverride = {};
+    g_statusBarOverride        = {};
+    g_statusBarTooltipOverride = {};
     g_leftTitleOverride.active = false;
     g_leftTitleOverride.text.clear();
     ++g_leftTitleOverride.generation;
@@ -41,20 +43,48 @@ void ResetTransientSessionState() {
 // Public Phase 2 / Phase 3 Bridge Functions
 // ===========================================================================
 
-void SetInventoryStatusBarOverride(const char* text, uint32_t colorArgb) {
-    if (!text || text[0] == '\0') {
-        g_statusBarOverride.active = false;
-        g_statusBarOverride.colorArgb = 0;
-        g_statusBarOverride.text.clear();
+void SetInventoryStatusBarOverride(const char* text,
+                                   uint32_t colorArgb,
+                                   const char* rightText,
+                                   uint32_t rightColorArgb,
+                                   const char* centerText,
+                                   uint32_t centerColorArgb) {
+    const bool hasLeft   = (text && text[0] != '\0');
+    const bool hasRight  = (rightText && rightText[0] != '\0');
+    const bool hasCenter = (centerText && centerText[0] != '\0');
+    if (!hasLeft && !hasRight && !hasCenter) {
+        g_statusBarOverride = {};
     } else {
-        g_statusBarOverride.active = true;
-        g_statusBarOverride.colorArgb = colorArgb;
-        g_statusBarOverride.text = text;
+        g_statusBarOverride.active          = true;
+        g_statusBarOverride.colorArgb       = colorArgb;
+        g_statusBarOverride.text            = hasLeft ? text : "";
+        g_statusBarOverride.rightColorArgb  = rightColorArgb;
+        g_statusBarOverride.rightText       = hasRight ? rightText : "";
+        g_statusBarOverride.centerColorArgb = centerColorArgb;
+        g_statusBarOverride.centerText      = hasCenter ? centerText : "";
     }
 }
 
 StatusBarOverride GetInventoryStatusBarOverride() {
     return g_statusBarOverride;
+}
+
+void SetInventoryStatusBarTooltipOverride(const char* section1,
+                                          const char* section2,
+                                          const char* section3,
+                                          const char* section4) {
+    g_statusBarTooltipOverride = {};
+    const char* inputs[4] = { section1, section2, section3, section4 };
+    for (const char* s : inputs) {
+        if (s && s[0] != '\0') {
+            g_statusBarTooltipOverride.sections.emplace_back(s);
+        }
+    }
+    g_statusBarTooltipOverride.active = !g_statusBarTooltipOverride.sections.empty();
+}
+
+StatusBarTooltipOverride GetInventoryStatusBarTooltipOverride() {
+    return g_statusBarTooltipOverride;
 }
 
 void SetInventoryLeftTitleOverride(const char* text) {

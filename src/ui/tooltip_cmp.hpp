@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "core/common.hpp"
 #include "ui/compare_logic.hpp"
@@ -56,10 +58,21 @@ void InvokeEnhancedItemTooltip(MbInventoryWindow* win,
                                int32_t anchorSide = 0,
                                float anchorEdgeX = 0.0f);
 
+// Trims trailing whitespace and adds readable CJK/ASCII boundary spacing.
+std::string NormalizeTooltipText(std::string s);
+
 // Helper to append a single tooltip line respecting the 80-line hard cap.
 void AppendNativeTooltipLine(const char* text, float scale, uint32_t argbColor, bool centered = true);
 
 // Renders an immediate (0ms) dark-walnut/gold single-line tooltip positioned near cursorPos.
 void ShowSingleLineStyledTooltip(const char* text, const RglVector2& cursorPos, uint32_t argbColor = 0U);
+
+// Renders an immediate (0ms) dark-walnut/gold multi-line tooltip with multiple sections
+// separated by visual spacer lines (lines inside each section split on '\n' or '^').
+void ShowMultiLineStyledTooltip(const std::vector<std::string>& sections,
+                                const RglVector2& cursorPos);
+void ShowMultiLineStyledTooltip(const std::string& section1,
+                                const std::string& section2,
+                                const RglVector2& cursorPos);
 
 } // namespace wse2inv

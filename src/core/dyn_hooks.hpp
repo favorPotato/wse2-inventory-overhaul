@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "core/game_types.hpp"
 
@@ -33,13 +34,34 @@ private:
 
 // Status bar custom text state (driven by opcode 4007 set_inventory_status_bar_text)
 struct StatusBarOverride {
-    bool        active    = false;
-    uint32_t    colorArgb = 0; // 0 = engine default parchment text color
+    bool        active          = false;
+    uint32_t    colorArgb       = 0; // 0 = engine default parchment text color
     std::string text;
+    uint32_t    rightColorArgb  = 0; // 0 = engine default parchment text color
+    std::string rightText;
+    uint32_t    centerColorArgb = 0; // 0 = engine default parchment text color
+    std::string centerText;
 };
 
-void SetInventoryStatusBarOverride(const char* text, uint32_t colorArgb);
+void SetInventoryStatusBarOverride(const char* text,
+                                   uint32_t colorArgb,
+                                   const char* rightText = nullptr,
+                                   uint32_t rightColorArgb = 0,
+                                   const char* centerText = nullptr,
+                                   uint32_t centerColorArgb = 0);
 StatusBarOverride GetInventoryStatusBarOverride();
+
+// Status bar custom tooltip state (driven by opcode 4012 wse_inv_set_status_bar_tooltip)
+struct StatusBarTooltipOverride {
+    bool                     active = false;
+    std::vector<std::string> sections;
+};
+
+void SetInventoryStatusBarTooltipOverride(const char* section1,
+                                          const char* section2 = nullptr,
+                                          const char* section3 = nullptr,
+                                          const char* section4 = nullptr);
+StatusBarTooltipOverride GetInventoryStatusBarTooltipOverride();
 
 // Left-pane title override (driven by opcode 4008 set_inventory_left_title; active whenever use_list_inventory == 1)
 struct LeftTitleOverride {

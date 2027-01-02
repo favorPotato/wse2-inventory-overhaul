@@ -529,7 +529,10 @@ bool HookStatementExecuteWse(MbStatement* stmt,
         return true;
     }
 
-    if (!g_config.use_dynamic_inventory || op < kOpTroopInvSlotGetQuantity || op > kOpSetInventoryStatusBarText) {
+    const bool isDynOp =
+        (op >= kOpTroopInvSlotGetQuantity && op <= kOpSetInventoryStatusBarText) ||
+        op == kOpSetInventoryStatusBarTooltip;
+    if (!g_config.use_dynamic_inventory || !isDynOp) {
         return g_origExecuteWse(stmt, localVars, operandValues, operandIntValues, operandTypes, contextFlags);
     }
 
@@ -636,12 +639,47 @@ bool HookStatementExecuteWse(MbStatement* stmt,
             return true;
         }
 
-        case kOpSetInventoryStatusBarText: { // 4007: (<string_id_or_sreg>, <color_argb>)
-            const int32_t strId  = i32(0);
-            const int32_t opType = (operandTypes && stmt->m_numOperands >= 1) ? operandTypes[0] : 0;
-            const uint32_t color = (stmt->m_numOperands >= 2) ? static_cast<uint32_t>(i32(1)) : 0U;
-            const char* txt = ResolveStringOperand(strId, opType);
-            SetInventoryStatusBarOverride(txt, color);
+        case kOpSetInventoryStatusBarText: { // 4007: (<left_str>, [left_col], [right_str], [right_col], [center_str], [center_col])
+            const int32_t leftStrId  = i32(0);
+            const int32_t leftOpType = (operandTypes && stmt->m_numOperands >= 1) ? operandTypes[0] : 0;
+            const uint32_t leftCol   = (stmt->m_numOperands >= 2) ? static_cast<uint32_t>(i32(1)) : 0U;
+            const std::string leftTxt(stmt->m_numOperands >= 1 ? ResolveStringOperand(leftStrId, leftOpType) : "");
+            std::string rightTxt;
+            uint32_t rightCol = 0U;
+            if (stmt->m_numOperands >= 3) {
+                const int32_t rightStrId  = i32(2);
+                const int32_t rightOpType = operandTypes ? operandTypes[2] : 0;
+                rightTxt = ResolveStringOperand(rightStrId, rightOpType);
+            }
+            if (stmt->m_numOperands >= 4) {
+                rightCol = static_cast<uint32_t>(i32(3));
+            }
+            std::string centerTxt;
+            uint32_t centerCol = 0U;
+            if (stmt->m_numOperands >= 5) {
+                const int32_t centerStrId  = i32(4);
+                const int32_t centerOpType = operandTypes ? operandTypes[4] : 0;
+                centerTxt = ResolveStringOperand(centerStrId, centerOpType);
+            }
+            if (stmt->m_numOperands >= 6) {
+                centerCol = static_cast<uint32_t>(i32(5));
+            }
+            SetInventoryStatusBarOverride(leftTxt.c_str(), leftCol,
+                                          rightTxt.c_str(), rightCol,
+                                          centerTxt.c_str(), centerCol);
+            return true;
+        }
+
+        case kOpSetInventoryStatusBarTooltip: { // 4012: (<section1>, [section2], [section3], [section4])
+            std::string secs[4];
+            const int count = (stmt->m_numOperands < 4) ? stmt->m_numOperands : 4;
+            for (int idx = 0; idx < count; ++idx) {
+                const int32_t sId   = i32(idx);
+                const int32_t sType = operandTypes ? operandTypes[idx] : 0;
+                secs[idx] = ResolveStringOperand(sId, sType);
+            }
+            SetInventoryStatusBarTooltipOverride(secs[0].c_str(), secs[1].c_str(),
+                                                 secs[2].c_str(), secs[3].c_str());
             return true;
         }
 

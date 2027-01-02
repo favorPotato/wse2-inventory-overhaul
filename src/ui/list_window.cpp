@@ -454,14 +454,17 @@ void ListWindowState::clearWidgetsOnly() {
         p.prevSearchFocus   = false;
         p.titleText = p.goldText = nullptr;
         p.batchBtn = nullptr;
-        for (int i = 0; i < kNumCategories; ++i) p.catBtns[i] = nullptr;
+        for (int i = 0; i < kNumCategories; ++i) {
+            p.catBtns[i] = nullptr;
+            p.catItemTotals[i] = 0;
+        }
         p.searchBox = nullptr;
         p.searchHint = nullptr;
         p.searchClearBtn = nullptr;
         p.colTypeBtn = p.colItemBtn = p.colQtyBtn = p.colPriceBtn = p.colWeightBtn = nullptr;
         p.incomingDivider = nullptr;
         p.vScrollbar.reset();
-        p.emptyText = p.footerBg = p.footerCapText = p.footerWtText = nullptr;
+        p.emptyText = p.footerBg = p.footerCapText = p.footerMidText = p.footerWtText = nullptr;
         p.hoveredRowIdx = -1;
         for (int i = 0; i < kViewportRows; ++i) p.rows[i] = RowWidgetSlot{};
         p.drawer = BatchDrawerWidgets{};

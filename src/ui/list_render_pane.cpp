@@ -3,6 +3,7 @@
 #include "core/dyn_hooks.hpp"
 #include "core/storage_adapter.hpp"
 #include "ui/text_format.hpp"
+#include "ui/tooltip_cmp.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -98,6 +99,7 @@ void UpdatePaneHeaderHighlights(PaneState& pane) {
 
     const float tabMaxTextW = std::max(0.024f, pane.tabW - 0.006f);
     for (int i = 0; i < kNumCategories; ++i) {
+        pane.catItemTotals[i] = catCounts.itemTotals[i];
         if (!pane.catBtns[i]) continue;
         const bool active = (static_cast<int>(pane.category) == i);
         UpdateButtonSlotTintOrSolid(pane.catBtns[i], 4, pane.tabW, pane.tabH,
@@ -520,6 +522,8 @@ void UpdatePaneWidgets(ListWindowState& st, PaneState& pane, MbInventoryWindow* 
     };
     auto showFooterWeight = [&]() {
         if (!pane.footerWtText) return;
+        pane.footerWtText->setPosition(RglVector2{pane.innerX + pane.innerW * 0.50f, kFooterY});
+        pane.footerWtText->setUpperRight(RglVector2{pane.footerWtW, kFooterH});
         pane.footerWtText->show();
         pane.footerWtText->setTextColor(kColorFooterInk);
         SetWidgetTextSafe(pane.footerWtText, NormalizeFooterColon(
@@ -528,12 +532,14 @@ void UpdatePaneWidgets(ListWindowState& st, PaneState& pane, MbInventoryWindow* 
     };
 
     int32_t footerState = 0; // 0 = normal, 2 = empty/trade-left
+    if (pane.footerMidText) pane.footerMidText->hide();
     if (pane.isRightPane) {
         if (!g_config.use_dynamic_inventory) {
             const int32_t used = adapter->getUsedSlots(pane.troopNo);
             const int32_t cap  = adapter->getMaxSlots(pane.troopNo);
             const bool isFull  = (used >= cap);
             if (pane.footerCapText) {
+                pane.footerCapText->setPosition(RglVector2{pane.innerX + 0.011f, kFooterY});
                 pane.footerCapText->setUpperRight(RglVector2{pane.footerCapW, kFooterH});
                 pane.footerCapText->show();
                 pane.footerCapText->setTextColor(isFull ? kColorFooterOverInk : kColorFooterInk);
@@ -549,17 +555,129 @@ void UpdatePaneWidgets(ListWindowState& st, PaneState& pane, MbInventoryWindow* 
             showFooterWeight();
         } else {
             const StatusBarOverride ov = GetInventoryStatusBarOverride();
-            if (ov.active && pane.footerCapText) {
-                const float ovMaxW = pane.innerW - 0.022f;
-                pane.footerCapText->setUpperRight(RglVector2{ovMaxW, kFooterH});
-                pane.footerCapText->show();
-                pane.footerCapText->setTextColor(ov.colorArgb != 0U ? ov.colorArgb : kColorFooterInk);
-                FitSingleLineTextToWidget(pane.footerCapText, NormalizeFooterColon(ov.text),
-                                          ovMaxW - 0.002f, 0.0160f, 0.78f, aspect);
-                AlignWidgetTextInkLeft(pane.footerCapText, 0.0f, true);
-                if (pane.footerWtText) pane.footerWtText->hide();
+            constexpr float kFooterPadX = 0.011f;
+            const float ovMaxW = pane.innerW - 2.0f * kFooterPadX;
+            if (ov.active) {
+                const std::string leftDisp   = NormalizeTooltipText(NormalizeFooterColon(ov.text));
+                const std::string centerDisp = NormalizeTooltipText(NormalizeFooterColon(ov.centerText));
+                const std::string rightDisp  = NormalizeTooltipText(NormalizeFooterColon(ov.rightText));
+                const bool hasL = !leftDisp.empty() && pane.footerCapText != nullptr;
+                const bool hasC = !centerDisp.empty() && pane.footerMidText != nullptr;
+                const bool hasR = !rightDisp.empty() && pane.footerWtText != nullptr;
+
+                if (!hasL && pane.footerCapText) pane.footerCapText->hide();
+                if (!hasC && pane.footerMidText) pane.footerMidText->hide();
+                if (!hasR && pane.footerWtText)  pane.footerWtText->hide();
+
+                constexpr float kSplitGap = 0.008f;
+                const RglVector2 baseSize{0.0160f * aspect, 0.0160f};
+
+                auto renderLeft = [&](float x, float w, float minScale) {
+                    pane.footerCapText->setPosition(RglVector2{x, kFooterY});
+                    pane.footerCapText->setUpperRight(RglVector2{w, kFooterH});
+                    pane.footerCapText->show();
+                    pane.footerCapText->setTextColor(ov.colorArgb != 0U ? ov.colorArgb : kColorFooterInk);
+                    FitSingleLineTextToWidget(pane.footerCapText, leftDisp, w - 0.002f, 0.0160f, minScale, aspect);
+                    AlignWidgetTextInkLeft(pane.footerCapText, 0.0f, true);
+                };
+                auto renderCenter = [&](float x, float w, float minScale) {
+                    pane.footerMidText->setPosition(RglVector2{x, kFooterY});
+                    pane.footerMidText->setUpperRight(RglVector2{w, kFooterH});
+                    pane.footerMidText->show();
+                    pane.footerMidText->setTextColor(ov.centerColorArgb != 0U ? ov.centerColorArgb : kColorFooterInk);
+                    FitSingleLineTextToWidget(pane.footerMidText, centerDisp, w - 0.002f, 0.0160f, minScale, aspect);
+                    CenterWidgetTextInk(pane.footerMidText, true, true);
+                };
+                auto renderRight = [&](float x, float w, float minScale) {
+                    pane.footerWtText->setPosition(RglVector2{x, kFooterY});
+                    pane.footerWtText->setUpperRight(RglVector2{w, kFooterH});
+                    pane.footerWtText->show();
+                    pane.footerWtText->setTextColor(ov.rightColorArgb != 0U ? ov.rightColorArgb : kColorFooterInk);
+                    FitSingleLineTextToWidget(pane.footerWtText, rightDisp, w - 0.002f, 0.0160f, minScale, aspect);
+                    AlignWidgetTextInkRight(pane.footerWtText, w, true);
+                };
+
+                if (hasL && hasC && hasR) {
+                    const float mL = MeasureTextWidth(leftDisp, baseSize) + 0.006f;
+                    const float mC = MeasureTextWidth(centerDisp, baseSize) + 0.006f;
+                    const float mR = MeasureTextWidth(rightDisp, baseSize) + 0.006f;
+                    const float avail = std::max(0.060f, ovMaxW - 2.0f * kSplitGap);
+                    if (mL + mC + mR <= avail) {
+                        const float leftX  = pane.innerX + kFooterPadX;
+                        const float rightX = pane.innerX + pane.innerW - kFooterPadX - mR;
+                        renderLeft(leftX, mL, 0.68f);
+                        renderRight(rightX, mR, 0.68f);
+
+                        RglVector4 lMin{}, lMax{}, rMin{}, rMax{};
+                        const float leftInkRight = GetWidgetTextInkBounds(pane.footerCapText, lMin, lMax)
+                            ? (leftX + lMax.x) : (leftX + mL);
+                        const float rightInkLeft = GetWidgetTextInkBounds(pane.footerWtText, rMin, rMax)
+                            ? (rightX + rMin.x) : rightX;
+                        const float minMidL   = leftInkRight + kSplitGap;
+                        const float maxMidR   = rightInkLeft - kSplitGap;
+                        const float availMidW = std::max(0.010f, maxMidR - minMidL);
+
+                        pane.footerMidText->setPosition(RglVector2{minMidL, kFooterY});
+                        pane.footerMidText->setUpperRight(RglVector2{availMidW, kFooterH});
+                        pane.footerMidText->show();
+                        pane.footerMidText->setTextColor(ov.centerColorArgb != 0U ? ov.centerColorArgb : kColorFooterInk);
+                        FitSingleLineTextToWidget(pane.footerMidText, centerDisp, availMidW - 0.002f, 0.0160f, 0.68f, aspect);
+
+                        RglVector4 cMin{}, cMax{};
+                        if (GetWidgetTextInkBounds(pane.footerMidText, cMin, cMax)) {
+                            const float inkHalfW   = 0.5f * (cMax.x - cMin.x);
+                            const float barCenterX = pane.innerX + pane.innerW * 0.5f;
+                            const float midLo = minMidL + inkHalfW;
+                            const float midHi = maxMidR - inkHalfW;
+                            const float desiredCenterX = (midLo <= midHi)
+                                ? std::clamp(barCenterX, midLo, midHi)
+                                : (0.5f * (minMidL + maxMidR));
+                            const float curCenterX = minMidL + 0.5f * (cMin.x + cMax.x);
+                            const float dy = kFooterH * 0.5f - 0.5f * (cMin.y + cMax.y);
+                            TranslateWidgetTextMesh(pane.footerMidText, desiredCenterX - curCenterX, dy);
+                        } else {
+                            CenterWidgetTextInk(pane.footerMidText, true, true);
+                        }
+                    } else {
+                        const float sum = std::max(0.001f, mL + mC + mR);
+                        const float leftW  = avail * (mL / sum);
+                        const float rightW = avail * (mR / sum);
+                        const float midW   = std::max(0.0f, avail - leftW - rightW);
+                        const float leftX  = pane.innerX + kFooterPadX;
+                        const float midX   = leftX + leftW + kSplitGap;
+                        const float rightX = pane.innerX + pane.innerW - kFooterPadX - rightW;
+                        renderLeft(leftX, leftW, 0.68f);
+                        renderCenter(midX, midW, 0.68f);
+                        renderRight(rightX, rightW, 0.68f);
+                    }
+                } else if (hasL && hasR) {
+                    const float measuredRight = MeasureTextWidth(rightDisp, baseSize) + 0.006f;
+                    const float rightW = std::clamp(measuredRight, ovMaxW * 0.34f, ovMaxW * 0.50f);
+                    const float leftW  = std::max(0.050f, ovMaxW - rightW - kSplitGap);
+                    renderLeft(pane.innerX + kFooterPadX, leftW, 0.72f);
+                    renderRight(pane.innerX + pane.innerW - kFooterPadX - rightW, rightW, 0.72f);
+                } else if (hasL && hasC) {
+                    const float measuredCenter = MeasureTextWidth(centerDisp, baseSize) + 0.006f;
+                    const float midW  = std::clamp(measuredCenter, ovMaxW * 0.34f, ovMaxW * 0.50f);
+                    const float leftW = std::max(0.050f, ovMaxW - midW - kSplitGap);
+                    renderLeft(pane.innerX + kFooterPadX, leftW, 0.72f);
+                    renderCenter(pane.innerX + kFooterPadX + leftW + kSplitGap, midW, 0.72f);
+                } else if (hasC && hasR) {
+                    const float measuredRight = MeasureTextWidth(rightDisp, baseSize) + 0.006f;
+                    const float rightW = std::clamp(measuredRight, ovMaxW * 0.34f, ovMaxW * 0.50f);
+                    const float midW   = std::max(0.050f, ovMaxW - rightW - kSplitGap);
+                    renderCenter(pane.innerX + kFooterPadX, midW, 0.72f);
+                    renderRight(pane.innerX + pane.innerW - kFooterPadX - rightW, rightW, 0.72f);
+                } else if (hasL) {
+                    renderLeft(pane.innerX + kFooterPadX, ovMaxW, 0.78f);
+                } else if (hasC) {
+                    renderCenter(pane.innerX + kFooterPadX, ovMaxW, 0.78f);
+                } else if (hasR) {
+                    renderRight(pane.innerX + kFooterPadX, ovMaxW, 0.78f);
+                }
             } else {
                 if (pane.footerCapText) {
+                    pane.footerCapText->setPosition(RglVector2{pane.innerX + kFooterPadX, kFooterY});
                     pane.footerCapText->setUpperRight(RglVector2{pane.footerCapW, kFooterH});
                     pane.footerCapText->hide();
                 }

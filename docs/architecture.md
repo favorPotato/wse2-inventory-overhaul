@@ -50,7 +50,7 @@ The `prolog::` namespace in [src/core/rva.hpp](../src/core/rva.hpp) verifies eve
    - `mbTroopInventory` & `mbTroop` (`12` trampolines): `clear`, `getFirstFreeSlot`, `compactSort`, `getNumInventorySlots`, `getFirstFreeInventorySlot`, `setItem`, `unequipItem`, `unequipItems`, `equipItems`, `equipItemSlot`, `findSuitableItem`, `sortInventoryByValue`.
    - `mbGame` Item Ops (`6` trampolines): `addItemToPlayer`, `addItemsToTroop`, `removeItemsFromTroop`, `ensureTroopInventorySpace`, `addMerchandiseToTroop`, `countItemsOfTroop`.
    - Mission Sync, Window Open, Hourly Heal, Ammo Refill & Speed (`9` permanent + `1` conditional): `storeInventory`, `synchInventory`, `replaceInventoryItem`, `mbMetaMission::prepareEvent`, `mbInventoryWindow::open`, `refillTroops`, `refillItems`, `dischargeItems`, `updateHour_lameLoop` mid-stub, plus conditional `calculateSpeed_invLoop` mid-stub (when `disable_inventory_speed_penalty` is `0` or `2`).
-   - Script VM Dispatch (`2` trampolines): `mbStatement::execute` (24 vanilla opcodes) and `mbStatement::executeWSE` (`4000..4010`: `4009` unconditional, `4008`/`4010` under `use_list_inventory = 1`, `4000..4007` under `use_dynamic_inventory = 1`).
+   - Script VM Dispatch (`2` trampolines): `mbStatement::execute` (24 vanilla opcodes) and `mbStatement::executeWSE` (`4000..4010`, `4012`: `4009` unconditional, `4008`/`4010` under `use_list_inventory = 1`, `4000..4007` and `4012` under `use_dynamic_inventory = 1`).
 
 ### Trampoline vs Mid-Function Stub Mechanics
 
@@ -131,7 +131,7 @@ Execute these steps in order when targeting a new WSE2 PE64 binary:
 3. **Audit mid-function stub contracts** in [src/core/dyn_mid_stubs.cpp](../src/core/dyn_mid_stubs.cpp) (`saveTroops_invLoop`, `loadTroops_invLoop` including its `rglLoadError` error-exit stack restoration, `updateHour_lameLoop`, and `calculateSpeed_invLoop`) and the `chestHorseCheck` inline patch displacement against the target binary's disassembly.
 4. **Audit ABI layouts**: Compare class sizes, field offsets, and vtable indices in [src/core/game_types.hpp](../src/core/game_types.hpp) plus inline engine offsets (`config.cpp`, `atlas_dx9.cpp`, `list_text_mesh.cpp`, `list_window.cpp`, `list_actions.cpp`, `tooltip_cmp.cpp`) against the previous version baseline under [docs/abi/](./abi/), and add `docs/abi/wse2-<ver>.md` for the new binary.
 5. **Build and run host tests**: Execute `uv run scripts/build.py` and `uv run tests/run.py --sanitize --exe <new_exe>`.
-6. **Run the live in-game regression matrix**: Verify `use_dynamic_inventory = 0/1`, `stack_consumables_by_unit = 0/1` bidirectional save migration, LIFO trade with `Cancel` / `Reset` slot undo, `Alt+Tab` D3D device reset, live aspect-ratio change, all `11` locales, `can_stash_horses`, tri-state `disable_inventory_speed_penalty = 0/1/2`, opcodes `4000..4010`, `wse_inventory_status_bar_refresh` `param3 = is_battle_mode`, and `wse_inventory_window_closed`.
+6. **Run the live in-game regression matrix**: Verify `use_dynamic_inventory = 0/1`, `stack_consumables_by_unit = 0/1` bidirectional save migration, LIFO trade with `Cancel` / `Reset` slot undo, `Alt+Tab` D3D device reset, live aspect-ratio change, all `11` locales, `can_stash_horses`, tri-state `disable_inventory_speed_penalty = 0/1/2`, opcodes `4000..4010` and `4012`, `wse_inventory_status_bar_refresh` `param3 = is_battle_mode`, and `wse_inventory_window_closed`.
 
 ---
 

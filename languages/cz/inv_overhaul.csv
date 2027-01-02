@@ -47,3 +47,4 @@ ui_inv_level_value|Úroveň %d
 ui_inv_stat_ammo|Munice
 ui_inv_stat_shot_speed|Rychlost střely
 ui_inv_locked_unlock_tip|Zamčeno (kliknutím odemknete)
+ui_inv_cat_total_items|Celkem kusů: %d

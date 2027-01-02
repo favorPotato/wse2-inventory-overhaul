@@ -352,6 +352,7 @@ struct PaneState {
     bool                       batchBtnEnabled       = true;
     int32_t                    lastFooterState       = -1;
     bool                       subControlLmbDown     = false;
+    int32_t                    catItemTotals[kNumCategories]{};
 
     UiCategory                 category              = UiCategory::All;
     UiSortKey                  sortKey               = UiSortKey::Type;
@@ -385,6 +386,7 @@ struct PaneState {
     RglWidget*                 emptyText       = nullptr;
     RglWidget*                 footerBg        = nullptr;
     RglWidget*                 footerCapText   = nullptr;
+    RglWidget*                 footerMidText   = nullptr;
     RglWidget*                 footerWtText    = nullptr;
     RowWidgetSlot              rows[kViewportRows]{};
     BatchDrawerWidgets         drawer{};

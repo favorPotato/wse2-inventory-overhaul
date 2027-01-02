@@ -1,5 +1,6 @@
 #include "ui/list_internal.hpp"
 #include "core/config.hpp"
+#include "core/dyn_hooks.hpp"
 #include "ui/tooltip_cmp.hpp"
 
 #include <algorithm>
@@ -870,7 +871,7 @@ void ProcessCenterAndDragInput(ListWindowState& st, MbInventoryWindow* win,
         st.equipLmbDownSlot = -1;
     }
 
-    // 3b. Immediate (0ms) dark-walnut/gold single-line tooltips across full 10-cell stat panel
+    // 3b. Immediate (0ms) dark-walnut/gold tooltips for stat cells, category tabs, and 4012 status bar
     if (!overlayBlocksEquip && !st.customDragging && !st.charDragging &&
         !equipHovered && !st.hadItemTooltip) {
         for (int i = 0; i < kNumStatCells; ++i) {
@@ -880,6 +881,31 @@ void ProcessCenterAndDragInput(ListWindowState& st, MbInventoryWindow* win,
                 st.hadItemTooltip = true;
                 break;
             }
+        }
+    }
+    if (!overlayBlocksEquip && !st.customDragging && !st.charDragging && !st.hadItemTooltip) {
+        const PaneState* panes[2] = { &st.leftPane, &st.rightPane };
+        for (const PaneState* p : panes) {
+            for (int i = 0; i < kNumCategories; ++i) {
+                RglSimpleButtonWidget* btn = p->catBtns[i];
+                if (btn && !btn->isHidden() &&
+                    IsPointInRect(cursor, btn->absPos().x, btn->absPos().y, btn->upperRight().x, btn->upperRight().y)) {
+                    const std::string tip = FormatLoc1Int("ui_inv_cat_total_items", "Total items: %d", p->catItemTotals[i]);
+                    ShowSingleLineStyledTooltip(tip.c_str(), cursor);
+                    st.hadItemTooltip = true;
+                    break;
+                }
+            }
+            if (st.hadItemTooltip) break;
+        }
+    }
+    if (!overlayBlocksEquip && !st.customDragging && !st.charDragging && !st.hadItemTooltip &&
+        g_config.use_dynamic_inventory &&
+        IsPointInRect(cursor, st.rightPane.innerX, kFooterY, st.rightPane.innerW, kFooterH)) {
+        const StatusBarTooltipOverride tipOv = GetInventoryStatusBarTooltipOverride();
+        if (tipOv.active) {
+            ShowMultiLineStyledTooltip(tipOv.sections, cursor);
+            st.hadItemTooltip = true;
         }
     }
 

@@ -127,10 +127,16 @@ private:
 
 struct CategoryCounts {
     int32_t counts[5]{};
+    int32_t itemTotals[5]{};
 
     int32_t get(UiCategory c) const {
         const int idx = static_cast<int>(c);
         return (idx >= 0 && idx < 5) ? counts[idx] : 0;
+    }
+
+    int32_t getTotalItems(UiCategory c) const {
+        const int idx = static_cast<int>(c);
+        return (idx >= 0 && idx < 5) ? itemTotals[idx] : 0;
     }
 };
 

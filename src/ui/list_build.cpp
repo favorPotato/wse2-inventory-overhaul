@@ -641,6 +641,9 @@ void BuildPaneUi(ListWindowState& st, PaneState& pane, RglContainerWidget* root)
                                               kColorFooterBg, kColorFooterBorder, 0.0016f);
     pane.footerCapText = CreateCleanText(root, "", ix + kFooterPadX, kFooterY, pane.footerCapW, kFooterH, 0.0160f,
                                          kColorFooterInk, kTextFlagLeftAlign | kTextFlagSingleLine);
+    pane.footerMidText = CreateCleanText(root, "", ix + kFooterPadX, kFooterY, iw - 2.0f * kFooterPadX, kFooterH, 0.0160f,
+                                         kColorFooterInk, kTextFlagCenterAlign | kTextFlagSingleLine);
+    if (pane.footerMidText) pane.footerMidText->hide();
     pane.footerWtText  = CreateCleanText(root, "", ix + iw * 0.50f, kFooterY, pane.footerWtW, kFooterH, 0.0160f,
                                          kColorFooterInk, kTextFlagRightAlign | kTextFlagSingleLine);
 }

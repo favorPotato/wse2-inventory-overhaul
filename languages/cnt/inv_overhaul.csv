@@ -47,3 +47,4 @@ ui_inv_level_value|等 級 %d
 ui_inv_stat_ammo|彈 藥 
 ui_inv_stat_shot_speed|彈 速 
 ui_inv_locked_unlock_tip|已 鎖 定  (單 擊 解 除 )
+ui_inv_cat_total_items|總 件 數 : %d

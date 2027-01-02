@@ -863,13 +863,18 @@ int TestSessionIncomingSplitLockPinningAndCategoryCounts() {
     // 3 incoming apples split from 5 normal apples + 1 incoming sword + 1 normal locked helm = 4 rows
     CHECK(built.size() == 4);
 
-    // Category counts across built rows
+    // Category counts across built rows (distinct rows AND total item quantities)
     const auto counts = ComputeCategoryCounts(built);
     CHECK(counts.get(UiCategory::All) == 4);
     CHECK(counts.get(UiCategory::Weapons) == 1);
     CHECK(counts.get(UiCategory::Armor) == 1);
     CHECK(counts.get(UiCategory::Mounts) == 0);
     CHECK(counts.get(UiCategory::Misc) == 2); // normal apple + incoming apple
+    CHECK(counts.getTotalItems(UiCategory::All) == 10); // 5 + 3 apples + 1 sword + 1 helm
+    CHECK(counts.getTotalItems(UiCategory::Weapons) == 1);
+    CHECK(counts.getTotalItems(UiCategory::Armor) == 1);
+    CHECK(counts.getTotalItems(UiCategory::Mounts) == 0);
+    CHECK(counts.getTotalItems(UiCategory::Misc) == 8); // 5 + 3 apples
 
     // Sort right pane by Price DESC with pinLockedToTop = true:
     //   1. Helm (normal, locked, price 100) -> pinned FIRST despite lower price

@@ -101,59 +101,22 @@ bool IsAsciiAlphaNum(char c) {
            (c >= 'a' && c <= 'z');
 }
 
-// Trims trailing CSV whitespace and ensures readable spacing around ASCII tokens (e.g. "Shift")
-// inside CJK strings, accounting for Warband's narrow single-space CJK font metrics.
-std::string NormalizeTooltipText(std::string s) {
-    s = TrimTrailingSpaces(std::move(s));
-    if (!ContainsCjkIdeograph(s)) return s;
-
-    const size_t minBoundarySpaces = HasWarbandCjkSpacing(s) ? 2U : 1U;
-    enum class TokKind { None, Cjk, AsciiWord, Other };
-
-    std::string out;
-    out.reserve(s.size() + 8U);
-    TokKind prevKind = TokKind::None;
-    size_t pendingSpaces = 0U;
-
-    size_t i = 0U;
-    while (i < s.size()) {
-        if (s[i] == ' ') {
-            ++pendingSpaces;
-            ++i;
-            continue;
+std::vector<std::string> SplitTooltipSectionLines(const std::string& raw) {
+    std::vector<std::string> lines;
+    size_t start = 0U;
+    while (start <= raw.size()) {
+        size_t end = raw.find_first_of("\n^", start);
+        if (end == std::string::npos) end = raw.size();
+        std::string line = raw.substr(start, end - start);
+        while (!line.empty() && line.back() == '\r') line.pop_back();
+        line = NormalizeTooltipText(std::move(line));
+        if (!line.empty()) {
+            lines.push_back(std::move(line));
         }
-
-        TokKind curKind = TokKind::Other;
-        size_t step = 1U;
-        const unsigned char b0 = static_cast<unsigned char>(s[i]);
-        if (IsCjkIdeographAt(s, i)) {
-            curKind = TokKind::Cjk;
-            step = 3U;
-        } else if (b0 < 0x80U) {
-            curKind = IsAsciiAlphaNum(s[i]) ? TokKind::AsciiWord : TokKind::Other;
-            step = 1U;
-        } else if ((b0 & 0xE0U) == 0xC0U && i + 1U < s.size()) {
-            step = 2U;
-        } else if ((b0 & 0xF0U) == 0xE0U && i + 2U < s.size()) {
-            step = 3U;
-        } else if ((b0 & 0xF8U) == 0xF0U && i + 3U < s.size()) {
-            step = 4U;
-        }
-
-        const bool isCjkAsciiBoundary =
-            (prevKind == TokKind::Cjk && curKind == TokKind::AsciiWord) ||
-            (prevKind == TokKind::AsciiWord && curKind == TokKind::Cjk);
-        const size_t emitSpaces = isCjkAsciiBoundary
-            ? std::max(pendingSpaces, minBoundarySpaces)
-            : pendingSpaces;
-        out.append(emitSpaces, ' ');
-        pendingSpaces = 0U;
-
-        out.append(s, i, step);
-        prevKind = curKind;
-        i += step;
+        if (end == raw.size()) break;
+        start = end + 1U;
     }
-    return out;
+    return lines;
 }
 
 bool IsSameItemAndModifier(const ItemCompareSpec& a, const ItemCompareSpec& b) {
@@ -959,6 +922,61 @@ ItemCompareSpec BuildLiveItemCompareSpec(const MbItem& item) {
     return spec;
 }
 
+std::string NormalizeTooltipText(std::string s) {
+    s = TrimTrailingSpaces(std::move(s));
+    if (!ContainsCjkIdeograph(s)) return s;
+
+    // Warband's CJK font consumes one trailing ASCII space after a CJK ideograph,
+    // but renders spaces after ASCII characters verbatim.
+    const size_t minCjkToAscii = HasWarbandCjkSpacing(s) ? 2U : 1U;
+    enum class TokKind { None, Cjk, AsciiWord, Other };
+
+    std::string out;
+    out.reserve(s.size() + 8U);
+    TokKind prevKind = TokKind::None;
+    size_t pendingSpaces = 0U;
+
+    size_t i = 0U;
+    while (i < s.size()) {
+        if (s[i] == ' ') {
+            ++pendingSpaces;
+            ++i;
+            continue;
+        }
+
+        TokKind curKind = TokKind::Other;
+        size_t step = 1U;
+        const unsigned char b0 = static_cast<unsigned char>(s[i]);
+        if (IsCjkIdeographAt(s, i)) {
+            curKind = TokKind::Cjk;
+            step = 3U;
+        } else if (b0 < 0x80U) {
+            curKind = IsAsciiAlphaNum(s[i]) ? TokKind::AsciiWord : TokKind::Other;
+            step = 1U;
+        } else if ((b0 & 0xE0U) == 0xC0U && i + 1U < s.size()) {
+            step = 2U;
+        } else if ((b0 & 0xF0U) == 0xE0U && i + 2U < s.size()) {
+            step = 3U;
+        } else if ((b0 & 0xF8U) == 0xF0U && i + 3U < s.size()) {
+            step = 4U;
+        }
+
+        size_t emitSpaces = pendingSpaces;
+        if (prevKind == TokKind::Cjk && curKind == TokKind::AsciiWord) {
+            emitSpaces = std::max(pendingSpaces, minCjkToAscii);
+        } else if (prevKind == TokKind::AsciiWord && curKind == TokKind::Cjk) {
+            emitSpaces = std::max(pendingSpaces, size_t{1});
+        }
+        out.append(emitSpaces, ' ');
+        pendingSpaces = 0U;
+
+        out.append(s, i, step);
+        prevKind = curKind;
+        i += step;
+    }
+    return out;
+}
+
 void AppendNativeTooltipLine(const char* text, float scale, uint32_t argbColor, bool centered) {
     if (!g_gameBase || !text || text[0] == '\0') return;
     auto* wm = GamePtr<RglWindowManager*>(rva::g_windowManager);
@@ -982,6 +1000,48 @@ void ShowSingleLineStyledTooltip(const char* text, const RglVector2& cursorPos, 
     const uint32_t col = (argbColor != 0U) ? argbColor : kColorNormal;
     AppendNativeTooltipLine(norm.c_str(), kLineScaleBody, col, true);
     FinalizeStyledTooltipLayout(cursorPos, 0, 0.0f);
+}
+
+void ShowMultiLineStyledTooltip(const std::vector<std::string>& sections,
+                                const RglVector2& cursorPos) {
+    if (!g_gameBase || !IsListInventoryWindowOpen()) return;
+    auto* wm = GamePtr<RglWindowManager*>(rva::g_windowManager);
+    if (!wm) return;
+
+    std::vector<std::vector<std::string>> nonEmpty;
+    nonEmpty.reserve(sections.size());
+    for (const std::string& sec : sections) {
+        auto lines = SplitTooltipSectionLines(sec);
+        if (!lines.empty()) {
+            nonEmpty.push_back(std::move(lines));
+        }
+    }
+    if (nonEmpty.empty()) return;
+
+    ClearNativeTooltip();
+    wm->tooltipCurLine() = 0;
+
+    for (size_t s = 0; s < nonEmpty.size(); ++s) {
+        if (s > 0U) {
+            AppendNativeTooltipLine(" ", kLineScaleSpacer, kColorMuted, true);
+        }
+        const auto& lines = nonEmpty[s];
+        const bool highlightHeader = (lines.size() > 1U);
+        for (size_t i = 0; i < lines.size(); ++i) {
+            const uint32_t col = (highlightHeader && i == 0U) ? kColorGold : kColorNormal;
+            AppendNativeTooltipLine(lines[i].c_str(), kLineScaleBody, col, true);
+        }
+    }
+    FinalizeStyledTooltipLayout(cursorPos, 0, 0.0f);
+}
+
+void ShowMultiLineStyledTooltip(const std::string& section1,
+                                const std::string& section2,
+                                const RglVector2& cursorPos) {
+    std::vector<std::string> sections;
+    if (!section1.empty()) sections.push_back(section1);
+    if (!section2.empty()) sections.push_back(section2);
+    ShowMultiLineStyledTooltip(sections, cursorPos);
 }
 
 bool InstallTooltipCompareHook() {
