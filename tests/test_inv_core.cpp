@@ -189,7 +189,7 @@ uint32_t MakeFlags(uint8_t imod, uint32_t low24) {
 int TestConfigResolutionAndCoupling() {
     // 1) Defaults all 0 (including enable_log = 0)
     {
-        InvConfig cfg = ResolveConfig({}, {}, {});
+        InvConfig cfg = ResolveConfig({}, {});
         CHECK(!cfg.enable_log);
         CHECK(!cfg.use_list_inventory);
         CHECK(!cfg.use_dynamic_inventory);
@@ -198,47 +198,79 @@ int TestConfigResolutionAndCoupling() {
         CHECK(cfg.disable_inventory_speed_penalty == 0);
     }
 
-    // 2) Priority: module.ini < [global] < [module:<name>]
+    // 2) Priority & scope isolation: <game_dir>/wse2_inv.ini (GlobalRoot) < <Module>/wse2_inv.ini (Module)
     {
-        ConfigLayer modIni{};
-        ParseConfigKeyValueLine("use_dynamic_inventory = 1", 25, modIni);
-        ParseConfigKeyValueLine("can_stash_horses = 1", 20, modIni);
-        ParseConfigKeyValueLine("disable_inventory_speed_penalty = 1 ; comment", 45, modIni);
-
-        const char* iniText =
+        const char* rootText =
             "\xEF\xBB\xBF"
-            "[global]\n"
-            "use_dynamic_inventory = 0\n"
-            "stack_consumables_by_unit = 1\n"
-            "\n"
-            "[module:Other Mod]\n"
-            "can_stash_horses = 0\n"
-            "\n"
-            "[module:MyMod]\n"
+            "enable_log = 1\n"
+            "use_list_inventory = 1\n"
+            "can_stash_horses = 1\n"
+            // Module-only keys MUST be ignored in GlobalRoot scope
             "use_dynamic_inventory = 1\n"
-            "disable_inventory_speed_penalty = 0\n";
+            "stack_consumables_by_unit = 1\n"
+            "disable_inventory_speed_penalty = 2\n"
+            "root_custom_key = 999\n";
 
-        ConfigLayer gLayer{}, mLayer{};
-        ParseWse2InvIniText(iniText, std::strlen(iniText), "MyMod", gLayer, mLayer);
+        ConfigLayer rootLayer{};
+        ParseConfigText(rootText, std::strlen(rootText), rootLayer, ConfigScope::GlobalRoot);
+        CHECK(rootLayer.has_enable_log && rootLayer.enable_log);
+        CHECK(rootLayer.has_use_list_inventory && rootLayer.use_list_inventory);
+        CHECK(rootLayer.has_can_stash_horses && rootLayer.can_stash_horses);
+        CHECK(!rootLayer.has_use_dynamic_inventory);
+        CHECK(!rootLayer.has_stack_consumables_by_unit);
+        CHECK(!rootLayer.has_disable_inventory_speed_penalty);
+        CHECK(rootLayer.customInts.empty());
 
-        InvConfig cfg = ResolveConfig(modIni, gLayer, mLayer);
-        CHECK(cfg.use_dynamic_inventory == true);
+        // Without <Module>/wse2_inv.ini, only save-safe global keys take effect
+        InvConfig rootOnly = ResolveConfig(rootLayer, {});
+        CHECK(rootOnly.enable_log == true);
+        CHECK(rootOnly.use_list_inventory == true);
+        CHECK(rootOnly.can_stash_horses == true);
+        CHECK(rootOnly.use_dynamic_inventory == false);
+        CHECK(rootOnly.stack_consumables_by_unit == false);
+        CHECK(rootOnly.disable_inventory_speed_penalty == 0);
+        CHECK(GetConfigInt(rootOnly, "root_custom_key", -1) == -1);
+
+        // Module wse2_inv.ini overrides root and enables module-integration switches
+        const char* modText =
+            "use_dynamic_inventory = 1\n"
+            "stack_consumables_by_unit = 1\n"
+            "can_stash_horses = 0\n"
+            "disable_inventory_speed_penalty = 2 ; comment\n"
+            "mod_custom_key = 42\n";
+
+        ConfigLayer modLayer{};
+        ParseConfigText(modText, std::strlen(modText), modLayer, ConfigScope::Module);
+
+        InvConfig cfg = ResolveConfig(rootLayer, modLayer);
+        CHECK(cfg.enable_log == true);                     // inherited from root
+        CHECK(cfg.use_dynamic_inventory == true);          // enabled by module
         CHECK(cfg.use_list_inventory == true);             // auto-enabled by dynamic=1
-        CHECK(cfg.stack_consumables_by_unit == true);      // inherited from [global]
-        CHECK(cfg.can_stash_horses == true);               // inherited from module.ini
-        CHECK(cfg.disable_inventory_speed_penalty == 0);   // overridden by [module:...]
+        CHECK(cfg.stack_consumables_by_unit == true);      // enabled by module
+        CHECK(cfg.can_stash_horses == false);              // overridden by module
+        CHECK(cfg.disable_inventory_speed_penalty == 2);   // enabled by module
+        CHECK(GetConfigInt(cfg, "mod_custom_key", 0) == 42);
     }
 
     // 3) Coupling: use_dynamic_inventory == 0 forces stack_consumables_by_unit = 0
     {
-        ConfigLayer gLayer{};
-        ParseConfigKeyValueLine("use_list_inventory = 1", 22, gLayer);
-        ParseConfigKeyValueLine("use_dynamic_inventory = 0", 25, gLayer);
-        ParseConfigKeyValueLine("stack_consumables_by_unit = 1", 29, gLayer);
-        InvConfig cfg = ResolveConfig({}, gLayer, {});
+        ConfigLayer modLayer{};
+        ParseConfigKeyValueLine("use_list_inventory = 1", 22, modLayer, ConfigScope::Module);
+        ParseConfigKeyValueLine("use_dynamic_inventory = 0", 25, modLayer, ConfigScope::Module);
+        ParseConfigKeyValueLine("stack_consumables_by_unit = 1", 29, modLayer, ConfigScope::Module);
+        InvConfig cfg = ResolveConfig({}, modLayer);
         CHECK(cfg.use_list_inventory == true);
         CHECK(cfg.use_dynamic_inventory == false);
         CHECK(cfg.stack_consumables_by_unit == false);
+    }
+
+    // 4) Module explicit use_list_inventory = 0 overrides root use_list_inventory = 1 when dynamic = 0
+    {
+        ConfigLayer rootLayer{}, modLayer{};
+        ParseConfigKeyValueLine("use_list_inventory = 1", 22, rootLayer, ConfigScope::GlobalRoot);
+        ParseConfigKeyValueLine("use_list_inventory = 0", 22, modLayer, ConfigScope::Module);
+        InvConfig cfg = ResolveConfig(rootLayer, modLayer);
+        CHECK(cfg.use_list_inventory == false);
     }
 
     ++g_passed;
@@ -1005,25 +1037,34 @@ int TestConfigEdgeCases() {
         CHECK(!cfg.stack_consumables_by_unit);
     }
 
-    // 3) ParseWse2InvIniText: CRLF, BOM, trimmed [module: Name ], empty text
+    // 3) ParseConfigText: CRLF, BOM, flat lines, legacy [global], skipping stale [module:...]
     {
-        ConfigLayer gLayer{}, mLayer{};
-        ParseWse2InvIniText("", 0, "Native", gLayer, mLayer);
-        CHECK(!gLayer.has_use_list_inventory && !mLayer.has_use_list_inventory);
+        ConfigLayer rootLayer{}, modLayer{};
+        ParseConfigText("", 0, rootLayer, ConfigScope::GlobalRoot);
+        CHECK(!rootLayer.has_use_list_inventory);
 
-        const char* crlfIni =
+        const char* crlfRoot =
             "\xEF\xBB\xBF"
             "[ GLOBAL ]\r\n"
             "enable_log = 1\r\n"
             "use_list_inventory = true # ok\r\n"
-            "[module:  Native  ]\r\n"
+            "[module:OldMod]\r\n"
             "can_stash_horses = 1\r\n";
-        ParseWse2InvIniText(crlfIni, std::strlen(crlfIni), "native", gLayer, mLayer);
-        CHECK(gLayer.has_enable_log && gLayer.enable_log);
-        CHECK(gLayer.has_use_list_inventory && gLayer.use_list_inventory);
-        CHECK(mLayer.has_can_stash_horses && mLayer.can_stash_horses);
-        const InvConfig resolved = ResolveConfig({}, gLayer, mLayer);
-        CHECK(resolved.enable_log);
+        ParseConfigText(crlfRoot, std::strlen(crlfRoot), rootLayer, ConfigScope::GlobalRoot);
+        CHECK(rootLayer.has_enable_log && rootLayer.enable_log);
+        CHECK(rootLayer.has_use_list_inventory && rootLayer.use_list_inventory);
+        CHECK(!rootLayer.has_can_stash_horses); // stale [module:...] ignored
+
+        const char* crlfMod =
+            "\xEF\xBB\xBF"
+            "can_stash_horses = 1\r\n"
+            "use_dynamic_inventory = 1\r\n";
+        ParseConfigText(crlfMod, std::strlen(crlfMod), modLayer, ConfigScope::Module);
+        CHECK(modLayer.has_can_stash_horses && modLayer.can_stash_horses);
+        CHECK(modLayer.has_use_dynamic_inventory && modLayer.use_dynamic_inventory);
+        const InvConfig resolved = ResolveConfig(rootLayer, modLayer);
+        CHECK(resolved.enable_log && resolved.use_list_inventory &&
+              resolved.use_dynamic_inventory && resolved.can_stash_horses);
     }
 
     ++g_passed;
@@ -1280,7 +1321,6 @@ int TestX64PrologueDecoder() {
     const PrologEntry kAllPrologs[] = {
         {"WinMain", prolog::WinMain, sizeof(prolog::WinMain)},
         {"mbCoreGame_initialize", prolog::mbCoreGame_initialize, sizeof(prolog::mbCoreGame_initialize)},
-        {"mbCoreGame_parseModuleIniLine", prolog::mbCoreGame_parseModuleIniLine, sizeof(prolog::mbCoreGame_parseModuleIniLine)},
         {"mbGame_readTroops", prolog::mbGame_readTroops, sizeof(prolog::mbGame_readTroops)},
         {"mbGame_unload", prolog::mbGame_unload, sizeof(prolog::mbGame_unload)},
         {"mbTroop_readStream", prolog::mbTroop_readStream, sizeof(prolog::mbTroop_readStream)},
@@ -1560,11 +1600,12 @@ int TestTriStateSpeedCustomIntsAndGetConfigInt() {
         CHECK(l.disable_inventory_speed_penalty == 1);
         CHECK(l.customInts.empty());
 
-        // Invalid value in higher layer must NOT override valid value from lower layer
-        ConfigLayer modIni{}, wseGlobal{}, wseMod{};
-        CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 2", 35, modIni));
-        CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 5", 35, wseGlobal));
-        InvConfig cfg = ResolveConfig(modIni, wseGlobal, wseMod);
+        // Invalid value in same layer must NOT clobber prior valid value; GlobalRoot rejects speed switch
+        ConfigLayer rootLayer{}, modLayer{};
+        CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 2", 35, rootLayer, ConfigScope::GlobalRoot));
+        CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 2", 35, modLayer, ConfigScope::Module));
+        CHECK(!ParseConfigKeyValueLine("disable_inventory_speed_penalty = 5", 35, modLayer, ConfigScope::Module));
+        InvConfig cfg = ResolveConfig(rootLayer, modLayer);
         CHECK(cfg.disable_inventory_speed_penalty == 2);
 
         // NormalizeConfig clamps direct out-of-range C++ assignments to 0
@@ -1579,64 +1620,51 @@ int TestTriStateSpeedCustomIntsAndGetConfigInt() {
         CHECK(cfg.disable_inventory_speed_penalty == 2);
     }
 
-    // 2) 3-tier customInts merging (module.ini < [global] < [module:<ModDir>]) & non-int filtering
+    // 2) Custom integer keys strictly from <Module>/wse2_inv.ini & non-int filtering
     {
-        ConfigLayer modIni{};
-        // Native module.ini strings/floats/overflows silently skipped
-        CHECK(!ParseConfigKeyValueLine("module_name = Native", 20, modIni));
-        CHECK(!ParseConfigKeyValueLine("time_multiplier = 0.25", 22, modIni));
-        CHECK(!ParseConfigKeyValueLine("load_resource = textures_face_gen", 33, modIni));
-        CHECK(!ParseConfigKeyValueLine("hex_like = 0x10", 15, modIni));
-        CHECK(!ParseConfigKeyValueLine("too_big = 2147483648", 20, modIni));
-        CHECK(!ParseConfigKeyValueLine("too_small = -2147483649", 23, modIni));
-        CHECK(!ParseConfigKeyValueLine("bare_minus = -", 14, modIni));
-        CHECK(modIni.customInts.empty());
+        ConfigLayer rootLayer{};
+        CHECK(!ParseConfigKeyValueLine("inv_carry_pack_horse = 999", 26, rootLayer, ConfigScope::GlobalRoot));
+        CHECK(!ParseConfigKeyValueLine("shared_key = 20", 15, rootLayer, ConfigScope::GlobalRoot));
+        CHECK(rootLayer.customInts.empty());
 
-        // Valid custom integer & boolean entries in module.ini
-        CHECK(ParseConfigKeyValueLine("Mod_Only_Key = 100", 18, modIni));
-        CHECK(ParseConfigKeyValueLine("inv_carry_pack_horse = 100", 26, modIni));
-        CHECK(ParseConfigKeyValueLine("Shared_Key = 10", 15, modIni));
-        CHECK(ParseConfigKeyValueLine("Override_All = 1", 16, modIni));
-        CHECK(ParseConfigKeyValueLine("Neg_Key = -42", 13, modIni));
-        CHECK(ParseConfigKeyValueLine("Plus_Key = +7", 13, modIni));
-        CHECK(ParseConfigKeyValueLine("Max_I32 = 2147483647", 20, modIni));
-        CHECK(ParseConfigKeyValueLine("Min_I32 = -2147483648", 21, modIni));
-        CHECK(ParseConfigKeyValueLine("Flag_True = true", 16, modIni));
-        CHECK(ParseConfigKeyValueLine("Flag_False = FALSE", 18, modIni));
-        // Duplicate key in same layer: last write wins
-        CHECK(ParseConfigKeyValueLine("mod_only_key = 123", 18, modIni));
+        ConfigLayer modLayer{};
+        // Strings/floats/overflows silently skipped
+        CHECK(!ParseConfigKeyValueLine("module_name = Native", 20, modLayer, ConfigScope::Module));
+        CHECK(!ParseConfigKeyValueLine("time_multiplier = 0.25", 22, modLayer, ConfigScope::Module));
+        CHECK(!ParseConfigKeyValueLine("load_resource = textures_face_gen", 33, modLayer, ConfigScope::Module));
+        CHECK(!ParseConfigKeyValueLine("hex_like = 0x10", 15, modLayer, ConfigScope::Module));
+        CHECK(!ParseConfigKeyValueLine("too_big = 2147483648", 20, modLayer, ConfigScope::Module));
+        CHECK(!ParseConfigKeyValueLine("too_small = -2147483649", 23, modLayer, ConfigScope::Module));
+        CHECK(!ParseConfigKeyValueLine("bare_minus = -", 14, modLayer, ConfigScope::Module));
+        CHECK(modLayer.customInts.empty());
 
-        const char* iniText =
-            "[global]\n"
-            "SHARED_KEY = 20\n"
-            "override_all = 2\n"
-            "global_only = 55\n"
+        const char* modIniText =
+            "Mod_Only_Key = 100\n"
+            "inv_carry_pack_horse = 100\n"
+            "Shared_Key = 10\n"
+            "Neg_Key = -42\n"
+            "Plus_Key = +7\n"
+            "Max_I32 = 2147483647\n"
+            "Min_I32 = -2147483648\n"
+            "Flag_True = true\n"
+            "Flag_False = FALSE\n"
+            "mod_only_key = 123\n"
             "ignored_float = 3.14\n"
             "ignored_text = hello world\n"
             "disable_inventory_speed_penalty = 2\n"
-            "\n"
-            "[module:Other Mod]\n"
-            "override_all = 999\n"
-            "other_only = 777\n"
-            "\n"
-            "[module:Test Mod]\n"
-            "Override_All = 3\n"
-            "mod_override_only = -9\n";
+            "[other_section]\n"
+            "other_only = 777\n";
 
-        ConfigLayer gLayer{}, mLayer{};
-        ParseWse2InvIniText(iniText, std::strlen(iniText), "Test Mod", gLayer, mLayer);
+        ParseConfigText(modIniText, std::strlen(modIniText), modLayer, ConfigScope::Module);
 
-        InvConfig cfg = ResolveConfig(modIni, gLayer, mLayer);
+        InvConfig cfg = ResolveConfig(rootLayer, modLayer);
         CHECK(cfg.disable_inventory_speed_penalty == 2);
         CHECK(GetConfigInt(cfg, "mod_only_key") == 123);
         CHECK(GetConfigInt(cfg, "MOD_ONLY_KEY") == 123);
         CHECK(GetConfigInt(cfg, "inv_carry_pack_horse") == 100);
         CHECK(GetConfigInt(cfg, "inv carry pack horse") == 100);
         CHECK(GetConfigInt(cfg, "  INV CARRY PACK HORSE\t\r\n") == 100);
-        CHECK(GetConfigInt(cfg, "shared_key") == 20);
-        CHECK(GetConfigInt(cfg, "override_all") == 3);
-        CHECK(GetConfigInt(cfg, "global_only") == 55);
-        CHECK(GetConfigInt(cfg, "mod_override_only") == -9);
+        CHECK(GetConfigInt(cfg, "shared_key") == 10);
         CHECK(GetConfigInt(cfg, "neg_key") == -42);
         CHECK(GetConfigInt(cfg, "plus_key") == 7);
         CHECK(GetConfigInt(cfg, "max_i32") == std::numeric_limits<int32_t>::max());
@@ -1644,7 +1672,7 @@ int TestTriStateSpeedCustomIntsAndGetConfigInt() {
         CHECK(GetConfigInt(cfg, "flag_true") == 1);
         CHECK(GetConfigInt(cfg, "flag_false", 99) == 0);
 
-        // Skipped non-ints and other-module keys fall back to defaultVal
+        // Skipped non-ints and non-active-section keys fall back to defaultVal
         CHECK(GetConfigInt(cfg, "module_name", -5) == -5);
         CHECK(GetConfigInt(cfg, "time_multiplier", 77) == 77);
         CHECK(GetConfigInt(cfg, "ignored_float", 88) == 88);
@@ -1657,14 +1685,14 @@ int TestTriStateSpeedCustomIntsAndGetConfigInt() {
 
     // 3) GetConfigInt precedence: normalized built-in switches always win over customInts
     {
-        ConfigLayer gLayer{};
-        CHECK(ParseConfigKeyValueLine("enable_log = 1", 14, gLayer));
-        CHECK(ParseConfigKeyValueLine("use_list_inventory = 0", 22, gLayer));
-        CHECK(ParseConfigKeyValueLine("use_dynamic_inventory = 1", 25, gLayer));
-        CHECK(ParseConfigKeyValueLine("stack_consumables_by_unit = 1", 29, gLayer));
-        CHECK(ParseConfigKeyValueLine("can_stash_horses = 1", 20, gLayer));
-        CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 2", 35, gLayer));
-        InvConfig cfg = ResolveConfig({}, gLayer, {});
+        ConfigLayer modLayer{};
+        CHECK(ParseConfigKeyValueLine("enable_log = 1", 14, modLayer, ConfigScope::Module));
+        CHECK(ParseConfigKeyValueLine("use_list_inventory = 0", 22, modLayer, ConfigScope::Module));
+        CHECK(ParseConfigKeyValueLine("use_dynamic_inventory = 1", 25, modLayer, ConfigScope::Module));
+        CHECK(ParseConfigKeyValueLine("stack_consumables_by_unit = 1", 29, modLayer, ConfigScope::Module));
+        CHECK(ParseConfigKeyValueLine("can_stash_horses = 1", 20, modLayer, ConfigScope::Module));
+        CHECK(ParseConfigKeyValueLine("disable_inventory_speed_penalty = 2", 35, modLayer, ConfigScope::Module));
+        InvConfig cfg = ResolveConfig({}, modLayer);
 
         // Even if customInts were manually polluted with built-in names, built-in fields win
         cfg.customInts["use_list_inventory"] = 0;
@@ -1683,10 +1711,10 @@ int TestTriStateSpeedCustomIntsAndGetConfigInt() {
         CHECK(GetConfigInt(cfg, "  DISABLE INVENTORY SPEED PENALTY  ", 0) == 2);
 
         // Coupled normalization: dynamic=0 forces stack_consumables_by_unit=0
-        ConfigLayer g2{};
-        CHECK(ParseConfigKeyValueLine("use_dynamic_inventory = 0", 25, g2));
-        CHECK(ParseConfigKeyValueLine("stack_consumables_by_unit = 1", 29, g2));
-        InvConfig cfg2 = ResolveConfig({}, g2, {});
+        ConfigLayer m2{};
+        CHECK(ParseConfigKeyValueLine("use_dynamic_inventory = 0", 25, m2, ConfigScope::Module));
+        CHECK(ParseConfigKeyValueLine("stack_consumables_by_unit = 1", 29, m2, ConfigScope::Module));
+        InvConfig cfg2 = ResolveConfig({}, m2);
         CHECK(GetConfigInt(cfg2, "use_dynamic_inventory", 1) == 0);
         CHECK(GetConfigInt(cfg2, "use dynamic inventory", 1) == 0);
         CHECK(GetConfigInt(cfg2, "stack_consumables_by_unit", 1) == 0);
@@ -1978,12 +2006,19 @@ int TestM1EngineeringFixes() {
         CHECK(outVal == kMaxI32);
     }
 
-    // 4) ParseWse2InvIniText trims untrimmed currentModuleName
+    // 4) ParseConfigText skips stale [module:...] sections and keeps flat lines / [global]
     {
-        const char* ini = "[module:Test Mod]\nuse_list_inventory = 1\n";
-        ConfigLayer gLayer{}, mLayer{};
-        ParseWse2InvIniText(ini, std::strlen(ini), "  Test Mod \t", gLayer, mLayer);
-        CHECK(mLayer.has_use_list_inventory && mLayer.use_list_inventory);
+        const char* ini =
+            "use_list_inventory = 1\n"
+            "[module:Test Mod]\n"
+            "can_stash_horses = 1\n"
+            "[global]\n"
+            "enable_log = 1\n";
+        ConfigLayer layer{};
+        ParseConfigText(ini, std::strlen(ini), layer, ConfigScope::GlobalRoot);
+        CHECK(layer.has_use_list_inventory && layer.use_list_inventory);
+        CHECK(!layer.has_can_stash_horses);
+        CHECK(layer.has_enable_log && layer.enable_log);
     }
 
     // 5) compactAndMerge / serializeV1 / addItems / InsertOrderedDynInv hard cap enforcement

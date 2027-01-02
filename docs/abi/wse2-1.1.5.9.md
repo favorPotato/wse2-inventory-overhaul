@@ -10,7 +10,7 @@ For the previous verified baseline, see [wse2-1.1.5.8.md](./wse2-1.1.5.8.md). Fo
 
 - **Target binary**: `mb_warband_wse2_x64.exe` (PE32+ / x86-64, WSE2 `v1.1.5.9`, build `"1.174 1159 Dec 26 2026 11:51:28"`, `TimeDateStamp = 0x6b2f8052`, `SizeOfImage = 0x00859000`, `ImageBase = 0x140000000`).
 - **PDB TPI caution**: Official WSE2 PDB files contain stale incremental TPI type records carried over from earlier builds; several PDB-reported class sizes and member displacements disagree with live machine code. Every class size, field offset, calling convention, and vtable offset in this reference is verified against live executable disassembly (`operator new` allocation sizes and instruction displacements) and frozen runtime views enforced by `static_assert`s in [`src/core/game_types.hpp`](../../src/core/game_types.hpp). Fields known only from PDB records without independent machine-code verification are explicitly labeled `[PDB-observed]`.
-- **Non-duplication boundary**: Volatile build coordinates—specifically the PE header identity constants (`kExpectedTimeDateStamp`, `kExpectedSizeOfImage`, `kOrigImageBase`), every function/global RVA (`rva::*`), and all `63` hook/patch machine-code prologue expectations (`prolog::*`)—live exclusively in [`src/core/rva.hpp`](../../src/core/rva.hpp). Verify them mechanically against a target binary with:
+- **Non-duplication boundary**: Volatile build coordinates—specifically the PE header identity constants (`kExpectedTimeDateStamp`, `kExpectedSizeOfImage`, `kOrigImageBase`), every function/global RVA (`rva::*`), and all `62` hook/patch machine-code prologue expectations (`prolog::*`)—live exclusively in [`src/core/rva.hpp`](../../src/core/rva.hpp). Verify them mechanically against a target binary with:
 
   ```bash
   uv run tests/verify_prologues.py --exe <path/to/mb_warband_wse2_x64.exe>
@@ -414,7 +414,6 @@ All contracts below are unchanged from `1.1.5.8` except `mbItemKind` stride (`0x
 - **`mbItemKind`** (stride **`0x770`** B, was `0x750` B): all accessed field offsets (`+0x000..+0x718`) unchanged.
 - **`rglInputManager`** (`0xca0` B): `+0x0018 keyDown[256]`, `+0x0418 keyPrevDown[256]`.
 - **`mbLoadSaveWindow`**: `+0x670 selectedSlot`, `+0x674 deleteConfirm`.
-- **`mbCoreGame`**: `parseModuleIniLine` line buffers at `+0x998` (primary) and `+0x9b0` (extra).
 - **`mbMessageWindow`**: mode at `+0x08` (`2` for question dialog).
 - **`rglGraphicsContext`** (`0x1300` B): `+0x08 m_device`, `+0x11 m_isDeviceEx`.
 - **`rglTexture`** (`0x120` B): `+0x58 m_flags`, `+0x60 m_valid`, `+0x64 m_type`, `+0x68 m_numFrames`, `+0x6c m_width`, `+0x70 m_height`, `+0x88 m_textures`, `+0x114 m_managed`.

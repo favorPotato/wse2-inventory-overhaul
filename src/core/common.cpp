@@ -83,6 +83,17 @@ void WriteLogRaw(const char* level, const char* fmt, va_list ap) {
 
 } // namespace
 
+std::wstring MultiByteToWide(std::string_view src, UINT codePage) {
+    if (src.empty()) return {};
+    const int needed = MultiByteToWideChar(
+        codePage, 0, src.data(), static_cast<int>(src.size()), nullptr, 0);
+    if (needed <= 0) return {};
+    std::wstring out(static_cast<size_t>(needed), L'\0');
+    MultiByteToWideChar(
+        codePage, 0, src.data(), static_cast<int>(src.size()), out.data(), needed);
+    return out;
+}
+
 std::wstring ToExtendedWidePathIfNeeded(std::wstring path) {
     for (wchar_t& ch : path) {
         if (ch == L'/') ch = L'\\';

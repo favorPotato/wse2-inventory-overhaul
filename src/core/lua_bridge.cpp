@@ -190,17 +190,6 @@ const char* GetModulePathCstr() {
     return s ? s->c_str() : "";
 }
 
-std::wstring MultiByteToWide(std::string_view src, UINT codePage) {
-    if (src.empty()) return {};
-    const int needed = MultiByteToWideChar(
-        codePage, 0, src.data(), static_cast<int>(src.size()), nullptr, 0);
-    if (needed <= 0) return {};
-    std::wstring out(static_cast<size_t>(needed), L'\0');
-    MultiByteToWideChar(
-        codePage, 0, src.data(), static_cast<int>(src.size()), out.data(), needed);
-    return out;
-}
-
 bool ReadModuleRelativeCsvFile(std::string_view relPath, std::string& outData) {
     outData.clear();
     if (!IsSafeRelativeCsvPath(relPath)) return false;

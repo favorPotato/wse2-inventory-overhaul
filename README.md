@@ -31,24 +31,23 @@ Adds a Bannerlord-style 3-column list inventory UI, single-card equipment compar
 ### Install
 
 1. If `<game_dir>/XINPUT1_3.dll` already exists from another third-party proxy, back it up. Only one `XINPUT1_3.dll` can reside in `<game_dir>/`.
-2. Copy `XINPUT1_3.dll`, `wse2_inv.ini`, and `languages/<lang>/inv_overhaul.csv` (all 11 language folders) into `<game_dir>/` (the directory containing `mb_warband_wse2_x64.exe`).
-3. Edit `<game_dir>/wse2_inv.ini` to enable desired switches under `[global]` or `[module:<ModDir>]`. All switches ship as `0`.
+2. Copy `XINPUT1_3.dll`, `languages/<lang>/inv_overhaul.csv` (all 11 language folders), and optionally `wse2_inv.ini` into `<game_dir>/` (the directory containing `mb_warband_wse2_x64.exe`).
+3. To enable the list inventory UI globally on unmodified modules, set `use_list_inventory = 1` in `<game_dir>/wse2_inv.ini`. Modules integrating dynamic inventory opt in via their own `<Module>/wse2_inv.ini`. All switches default to `0`.
 
 ### Update
 
-Overwrite `<game_dir>/XINPUT1_3.dll` and `<game_dir>/languages/<lang>/inv_overhaul.csv`, preserving your existing `<game_dir>/wse2_inv.ini` and save-folder `.sav.locks` files.
+Overwrite `<game_dir>/XINPUT1_3.dll` and `<game_dir>/languages/<lang>/inv_overhaul.csv`, preserving your existing `<game_dir>/wse2_inv.ini`, any `<Module>/wse2_inv.ini`, and save-folder `.sav.locks` files.
 
 ### Uninstall
 
-Remove `<game_dir>/XINPUT1_3.dll` (restore any backed-up DLL), `<game_dir>/wse2_inv.ini`, `<game_dir>/languages/<lang>/inv_overhaul.csv`, and `<game_dir>/wse2_inv.log` (if `enable_log = 1` was enabled). Sibling `.sav.locks` files in save folders are harmless and may be kept or deleted. See [Save Files](#save-files) regarding saves written under `use_dynamic_inventory = 1`.
+Remove `<game_dir>/XINPUT1_3.dll` (restore any backed-up DLL), `<game_dir>/wse2_inv.ini` (if present), `<game_dir>/languages/<lang>/inv_overhaul.csv`, and `<game_dir>/wse2_inv.log` (if `enable_log = 1` was enabled). Sibling `.sav.locks` files in save folders are harmless and may be kept or deleted. See [Save Files](#save-files) regarding saves written under `use_dynamic_inventory = 1`.
 
 ## Configuration
 
 ### Precedence (lowest to highest)
 
-1. `<Module>/module.ini` — module-provided defaults
-2. `<game_dir>/wse2_inv.ini` `[global]` — global overrides
-3. `<game_dir>/wse2_inv.ini` `[module:<ModDir>]` — per-module directory overrides (case-insensitive match against the module directory name)
+1. `<game_dir>/wse2_inv.ini` — optional save-safe global defaults (`enable_log`, `use_list_inventory`, `can_stash_horses` only; module-integration switches and custom keys are ignored here)
+2. `<Module>/wse2_inv.ini` — module-owned configuration (all `6` built-in switches and custom integer keys; overrides `<game_dir>/wse2_inv.ini`)
 
 ### Coupling Rules
 
@@ -59,32 +58,33 @@ Remove `<game_dir>/XINPUT1_3.dll` (restore any backed-up DLL), `<game_dir>/wse2_
 
 For exact mod contracts, VM opcodes, and callbacks, see [docs/modding-api.md](docs/modding-api.md).
 
-| Key | Default | Effect |
-| --- | --- | --- |
-| `enable_log` | `0` | Writes `<game_dir>/wse2_inv.log` when `1`; creates no log file when `0`. |
-| `use_list_inventory` | `0` | Enables the 3-column list inventory UI, opcodes `4008` / `4010` / `4011`, and `wse_inventory_window_closed`. |
-| `use_dynamic_inventory` | `0` | Enables dynamic stacked inventory storage, variable-length `.sav` format, and VM opcodes `4000..4007` and `4012`. |
-| `stack_consumables_by_unit` | `0` | Stacks consumable items by individual unit (requires `use_dynamic_inventory = 1`). |
-| `can_stash_horses` | `0` | Allows stashing and retrieving horses in chest containers. |
-| `disable_inventory_speed_penalty` | `0` | Inventory speed penalty mode: `0` = all parties, `1` = bypass all, `2` = bypass player main party only. |
+| Key | Scope | Default | Effect |
+| --- | --- | --- | --- |
+| `enable_log` | Root or Module | `0` | Writes `<game_dir>/wse2_inv.log` when `1`; creates no log file when `0`. |
+| `use_list_inventory` | Root or Module | `0` | Enables the 3-column list inventory UI, opcodes `4008` / `4010` / `4011`, and `wse_inventory_window_closed`. |
+| `can_stash_horses` | Root or Module | `0` | Allows stashing and retrieving horses in chest containers. |
+| `use_dynamic_inventory` | Module only | `0` | Enables dynamic stacked inventory storage, variable-length `.sav` format, and VM opcodes `4000..4007` and `4012`. |
+| `stack_consumables_by_unit` | Module only | `0` | Stacks consumable items by individual unit (requires `use_dynamic_inventory = 1`). |
+| `disable_inventory_speed_penalty` | Module only | `0` | Inventory speed penalty mode: `0` = all parties, `1` = bypass all, `2` = bypass player main party only. |
 
-### Example `wse2_inv.ini`
+### Example Configuration
+
+`<game_dir>/wse2_inv.ini` (optional global defaults for unmodified modules):
 
 ```ini
-[global]
 enable_log = 0
-use_list_inventory = 0
-use_dynamic_inventory = 0
-stack_consumables_by_unit = 0
+use_list_inventory = 1
 can_stash_horses = 0
-disable_inventory_speed_penalty = 0
+```
 
-[module:MyMod]
+`<Module>/wse2_inv.ini` (shipped by a module opting into dynamic inventory):
+
+```ini
 use_list_inventory = 1
 use_dynamic_inventory = 1
-stack_consumables_by_unit = 0
+stack_consumables_by_unit = 1
 can_stash_horses = 1
-disable_inventory_speed_penalty = 0
+disable_inventory_speed_penalty = 2
 ```
 
 ## Controls & Shortcuts

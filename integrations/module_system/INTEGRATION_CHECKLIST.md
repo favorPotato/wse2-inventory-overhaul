@@ -10,8 +10,9 @@ For opcode and callback contracts see [../../docs/modding-api.md](../../docs/mod
 
 1. Copy `lua/wse2_inv/` (including `lua/wse2_inv/lang/en/core.csv` and `lua/wse2_inv/lang/cns/core.csv`) into `<YourMod>/lua/wse2_inv/`.
 2. Copy `lua/msfiles/header_operations.py` (containing opcodes `2700..2726` and `4000..4013`) into `<YourMod>/lua/msfiles/header_operations.py`. WSE2 resolves `game.op.<name>` from this file inside the Lua sandbox.
-3. Create `<YourMod>/lua/<your_mod>/config.lua` (template in Step 2).
-4. In `<YourMod>/lua/main.lua`, configure `package.path` relative to WSE2's `<ModDir>\lua\` working root and append the setup call **without overwriting existing handlers**:
+3. Create `<YourMod>/wse2_inv.ini` declaring the engine switches your module opts into (for example `use_dynamic_inventory = 1`, `stack_consumables_by_unit = 1`, `can_stash_horses = 1`, `disable_inventory_speed_penalty = 2`).
+4. Create `<YourMod>/lua/<your_mod>/config.lua` (template in Step 2).
+5. In `<YourMod>/lua/main.lua`, configure `package.path` relative to WSE2's `<ModDir>\lua\` working root and append the setup call **without overwriting existing handlers**:
 
 ```lua
 -- wse2-inventory-overhaul integration
@@ -38,7 +39,7 @@ return {
     skill_inventory_management = 0,
     slot_troop_goods_clean_hour = 5400,
 
-    -- Optional INI default overrides (merged under wse2_inv.ini > module.ini > defaults).
+    -- Optional Lua default overrides (merged under <Module>/wse2_inv.ini > Lua defaults).
     defaults = {
         inv_carry_formula_mode = 1,
         inv_shop_prosperity_max = 100,

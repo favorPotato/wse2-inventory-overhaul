@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <utility>
 
 #ifdef _WIN32
 #include "core/common.hpp"
@@ -13,8 +14,7 @@
 
 namespace wse2inv {
 
-InvConfig   g_config         = {};
-ConfigLayer g_moduleIniLayer = {};
+InvConfig g_config = {};
 
 namespace {
 
@@ -51,7 +51,10 @@ bool ParseInt32Value(std::string_view val, int32_t& outVal) {
 
 } // namespace
 
-bool ParseConfigKeyValueLine(const char* rawLine, size_t rawLen, ConfigLayer& outLayer) {
+bool ParseConfigKeyValueLine(const char* rawLine,
+                             size_t rawLen,
+                             ConfigLayer& outLayer,
+                             ConfigScope scope) {
     if (!rawLine || rawLen == 0) return false;
 
     std::string_view view(rawLine, rawLen);
@@ -74,6 +77,7 @@ bool ParseConfigKeyValueLine(const char* rawLine, size_t rawLen, ConfigLayer& ou
     if (!ParseInt32Value(val, ival)) return false;
     const bool bval = (ival != 0);
 
+    // Save-safe keys allowed in both <game_dir>/wse2_inv.ini and <Module>/wse2_inv.ini
     if (AsciiEqualsIgnoreCase(key, "enable_log")) {
         outLayer.has_enable_log = true;
         outLayer.enable_log = bval;
@@ -84,6 +88,17 @@ bool ParseConfigKeyValueLine(const char* rawLine, size_t rawLen, ConfigLayer& ou
         outLayer.use_list_inventory = bval;
         return true;
     }
+    if (AsciiEqualsIgnoreCase(key, "can_stash_horses")) {
+        outLayer.has_can_stash_horses = true;
+        outLayer.can_stash_horses = bval;
+        return true;
+    }
+
+    if (scope == ConfigScope::GlobalRoot) {
+        return false;
+    }
+
+    // Module-integration keys accepted strictly from <Module>/wse2_inv.ini
     if (AsciiEqualsIgnoreCase(key, "use_dynamic_inventory")) {
         outLayer.has_use_dynamic_inventory = true;
         outLayer.use_dynamic_inventory = bval;
@@ -92,11 +107,6 @@ bool ParseConfigKeyValueLine(const char* rawLine, size_t rawLen, ConfigLayer& ou
     if (AsciiEqualsIgnoreCase(key, "stack_consumables_by_unit")) {
         outLayer.has_stack_consumables_by_unit = true;
         outLayer.stack_consumables_by_unit = bval;
-        return true;
-    }
-    if (AsciiEqualsIgnoreCase(key, "can_stash_horses")) {
-        outLayer.has_can_stash_horses = true;
-        outLayer.can_stash_horses = bval;
         return true;
     }
     if (AsciiEqualsIgnoreCase(key, "disable_inventory_speed_penalty")) {
@@ -110,13 +120,11 @@ bool ParseConfigKeyValueLine(const char* rawLine, size_t rawLen, ConfigLayer& ou
     return true;
 }
 
-void ParseWse2InvIniText(const char* text,
-                         size_t len,
-                         const char* currentModuleName,
-                         ConfigLayer& outGlobal,
-                         ConfigLayer& outModuleOverride) {
-    outGlobal = {};
-    outModuleOverride = {};
+void ParseConfigText(const char* text,
+                     size_t len,
+                     ConfigLayer& outLayer,
+                     ConfigScope scope) {
+    outLayer = {};
     if (!text || len == 0) return;
 
     std::string_view full(text, len);
@@ -127,12 +135,10 @@ void ParseWse2InvIniText(const char* text,
         full.remove_prefix(3);
     }
 
-    enum class Section { Global, CurrentModule, Other };
-    Section curSec = Section::Global;
-
-    const std::string_view curMod = currentModuleName
-        ? TrimAsciiWhitespace(currentModuleName)
-        : std::string_view{};
+    // Plain flat key = value lines are active by default; an optional legacy [global]
+    // header stays active, while any other [section] header is skipped so stale
+    // per-module sections never leak into the active scope.
+    bool inActiveSection = true;
 
     size_t pos = 0;
     while (pos < full.size()) {
@@ -153,25 +159,12 @@ void ParseWse2InvIniText(const char* text,
         if (trimmed.front() == '[' && trimmed.back() == ']') {
             const std::string_view secName = TrimAsciiWhitespace(
                 trimmed.substr(1, trimmed.size() - 2));
-            if (AsciiEqualsIgnoreCase(secName, "global")) {
-                curSec = Section::Global;
-            } else if (secName.size() > 7 && AsciiEqualsIgnoreCase(secName.substr(0, 7), "module:")) {
-                const std::string_view mname = TrimAsciiWhitespace(secName.substr(7));
-                if (!curMod.empty() && AsciiEqualsIgnoreCase(mname, curMod)) {
-                    curSec = Section::CurrentModule;
-                } else {
-                    curSec = Section::Other;
-                }
-            } else {
-                curSec = Section::Other;
-            }
+            inActiveSection = AsciiEqualsIgnoreCase(secName, "global");
             continue;
         }
 
-        if (curSec == Section::Global) {
-            ParseConfigKeyValueLine(trimmed.data(), trimmed.size(), outGlobal);
-        } else if (curSec == Section::CurrentModule) {
-            ParseConfigKeyValueLine(trimmed.data(), trimmed.size(), outModuleOverride);
+        if (inActiveSection) {
+            ParseConfigKeyValueLine(trimmed.data(), trimmed.size(), outLayer, scope);
         }
     }
 }
@@ -199,13 +192,11 @@ void NormalizeConfig(InvConfig& cfg) {
     }
 }
 
-InvConfig ResolveConfig(const ConfigLayer& moduleIniLayer,
-                        const ConfigLayer& wse2GlobalLayer,
-                        const ConfigLayer& wse2ModuleLayer) {
+InvConfig ResolveConfig(const ConfigLayer& globalRootLayer,
+                        const ConfigLayer& moduleLayer) {
     InvConfig cfg{};
-    ApplyConfigLayer(cfg, moduleIniLayer);
-    ApplyConfigLayer(cfg, wse2GlobalLayer);
-    ApplyConfigLayer(cfg, wse2ModuleLayer);
+    ApplyConfigLayer(cfg, globalRootLayer);
+    ApplyConfigLayer(cfg, moduleLayer);
     NormalizeConfig(cfg);
     return cfg;
 }
@@ -232,59 +223,14 @@ int32_t GetConfigInt(const InvConfig& cfg, std::string_view key, int32_t default
 
 namespace {
 
-using ParseModuleIniLineFn = void(*)(void* coreGame, int32_t lineNo, bool isExtra);
-using CoreGameInitFn       = void(*)(void* coreGame);
+using CoreGameInitFn = void(*)(void* coreGame);
 
-ParseModuleIniLineFn    g_origParseModuleIniLine = nullptr;
-CoreGameInitFn          g_origCoreGameInit       = nullptr;
-ConfigFinalizedCallback g_onFinalized            = nullptr;
-bool                    g_configFinalized        = false;
+CoreGameInitFn          g_origCoreGameInit = nullptr;
+ConfigFinalizedCallback g_onFinalized      = nullptr;
+bool                    g_configFinalized  = false;
 
-void HookParseModuleIniLine(void* coreGame, int32_t lineNo, bool isExtra) {
-    // Intercept BEFORE native bLoadModuleIniOptions boolean-only filter!
-    if (coreGame && lineNo >= 0) {
-        const auto* base = reinterpret_cast<const uint8_t*>(coreGame);
-        const auto* lines = *reinterpret_cast<const RglString* const*>(
-            base + (isExtra ? 0x9b0U : 0x998U));
-        if (lines) {
-            const RglString& s = lines[lineNo];
-            if (s.m_buffer && s.m_length > 0) {
-                ParseConfigKeyValueLine(s.m_buffer, static_cast<size_t>(s.m_length), g_moduleIniLayer);
-            }
-        }
-    }
-    if (g_origParseModuleIniLine) {
-        g_origParseModuleIniLine(coreGame, lineNo, isExtra);
-    }
-}
-
-void HookCoreGameInitialize(void* coreGame) {
-    g_moduleIniLayer = {};
-    if (g_origCoreGameInit) {
-        g_origCoreGameInit(coreGame);
-    }
-
-    if (!g_configFinalized) {
-        g_configFinalized = true;
-        const char* modName = "";
-        if (g_gameBase) {
-            const auto* modStr = GamePtr<const RglString*>(rva::g_moduleName);
-            if (modStr && modStr->m_buffer) {
-                modName = modStr->m_buffer;
-            }
-        }
-        FinalizeRuntimeConfig(modName);
-        if (g_onFinalized) {
-            g_onFinalized();
-        }
-    }
-}
-
-} // namespace
-
-bool LoadWse2InvIniFromDisk(std::string& outText) {
+bool ReadIniFileAtWidePath(const std::wstring& iniPath, const char* label, std::string& outText) {
     outText.clear();
-    const std::wstring iniPath = BuildDllSiblingPath(L"wse2_inv.ini");
     if (iniPath.empty()) {
         return false;
     }
@@ -296,11 +242,13 @@ bool LoadWse2InvIniFromDisk(std::string& outText) {
     constexpr LONGLONG kMaxIniBytes = 1024LL * 1024LL;
     LARGE_INTEGER sz{};
     bool ok = false;
-    if (GetFileSizeEx(hFile, &sz)) {
+    if (GetFileSizeEx(hFile, &sz) && sz.QuadPart >= 0) {
         if (sz.QuadPart > kMaxIniBytes) {
-            LogWarn("wse2_inv.ini exceeds %lld bytes (%lld bytes); ignoring",
-                    static_cast<long long>(kMaxIniBytes), static_cast<long long>(sz.QuadPart));
-        } else if (sz.QuadPart > 0) {
+            LogWarn("%s exceeds %lld bytes (%lld bytes); ignoring",
+                    label, static_cast<long long>(kMaxIniBytes), static_cast<long long>(sz.QuadPart));
+        } else if (sz.QuadPart == 0) {
+            ok = true;
+        } else {
             outText.resize(static_cast<size_t>(sz.QuadPart));
             DWORD totalRead = 0;
             const DWORD target = static_cast<DWORD>(sz.QuadPart);
@@ -325,24 +273,81 @@ bool LoadWse2InvIniFromDisk(std::string& outText) {
     return ok;
 }
 
-void FinalizeRuntimeConfig(const char* currentModuleName) {
-    std::string iniText;
-    const bool hasIni = LoadWse2InvIniFromDisk(iniText);
-
-    ConfigLayer wse2Global{};
-    ConfigLayer wse2Module{};
-    if (hasIni) {
-        ParseWse2InvIniText(iniText.data(), iniText.size(), currentModuleName, wse2Global, wse2Module);
+void HookCoreGameInitialize(void* coreGame) {
+    if (g_origCoreGameInit) {
+        g_origCoreGameInit(coreGame);
     }
 
-    g_config = ResolveConfig(g_moduleIniLayer, wse2Global, wse2Module);
+    if (!g_configFinalized) {
+        g_configFinalized = true;
+        const char* modName = "";
+        const char* modPath = "";
+        if (g_gameBase) {
+            const auto* modStr = GamePtr<const RglString*>(rva::g_moduleName);
+            if (modStr) {
+                modName = modStr->c_str();
+            }
+            const auto* pathStr = GamePtr<const RglString*>(rva::g_modulePath);
+            if (pathStr) {
+                modPath = pathStr->c_str();
+            }
+        }
+        FinalizeRuntimeConfig(modName, modPath);
+        if (g_onFinalized) {
+            g_onFinalized();
+        }
+    }
+}
+
+} // namespace
+
+bool LoadRootWse2InvIniFromDisk(std::string& outText) {
+    const std::wstring iniPath = BuildDllSiblingPath(L"wse2_inv.ini");
+    return ReadIniFileAtWidePath(iniPath, "root wse2_inv.ini", outText);
+}
+
+bool LoadModuleWse2InvIniFromDisk(const char* currentModulePath, std::string& outText) {
+    outText.clear();
+    if (!currentModulePath || currentModulePath[0] == '\0') {
+        return false;
+    }
+
+    std::wstring baseW = MultiByteToWide(currentModulePath, CP_ACP);
+    if (baseW.empty()) {
+        return false;
+    }
+    if (baseW.back() != L'\\' && baseW.back() != L'/') {
+        baseW.push_back(L'\\');
+    }
+    baseW.append(L"wse2_inv.ini");
+    const std::wstring fullW = ToExtendedWidePathIfNeeded(std::move(baseW));
+    return ReadIniFileAtWidePath(fullW, "module wse2_inv.ini", outText);
+}
+
+void FinalizeRuntimeConfig(const char* currentModuleName, const char* currentModulePath) {
+    std::string rootText;
+    const bool hasRootIni = LoadRootWse2InvIniFromDisk(rootText);
+    ConfigLayer rootLayer{};
+    if (hasRootIni) {
+        ParseConfigText(rootText.data(), rootText.size(), rootLayer, ConfigScope::GlobalRoot);
+    }
+
+    std::string modText;
+    const bool hasModIni = LoadModuleWse2InvIniFromDisk(currentModulePath, modText);
+    ConfigLayer modLayer{};
+    if (hasModIni) {
+        ParseConfigText(modText.data(), modText.size(), modLayer, ConfigScope::Module);
+    }
+
+    g_config = ResolveConfig(rootLayer, modLayer);
     InitLog(g_config.enable_log);
 
-    LogInfo("Module='%s' | wse2_inv.ini=%s | effective config: "
+    LogInfo("Module='%s' | root wse2_inv.ini=%s | module wse2_inv.ini=%s | effective config: "
             "use_list_inventory=%d use_dynamic_inventory=%d stack_consumables_by_unit=%d "
             "can_stash_horses=%d disable_inventory_speed_penalty=%d",
             currentModuleName ? currentModuleName : "",
-            hasIni ? "loaded" : "missing(defaults)",
+            hasRootIni ? "loaded" : "missing",
+            hasModIni ? "loaded" : "missing",
             g_config.use_list_inventory ? 1 : 0,
             g_config.use_dynamic_inventory ? 1 : 0,
             g_config.stack_consumables_by_unit ? 1 : 0,
@@ -352,19 +357,12 @@ void FinalizeRuntimeConfig(const char* currentModuleName) {
 
 bool InstallConfigLifecycleHooks(ConfigFinalizedCallback onFinalized) {
     g_onFinalized = onFinalized;
-    const bool ok1 = InstallHookT("mbCoreGame::parseModuleIniLine",
-                                  rva::mbCoreGame_parseModuleIniLine,
-                                  prolog::mbCoreGame_parseModuleIniLine,
-                                  sizeof(prolog::mbCoreGame_parseModuleIniLine),
-                                  &HookParseModuleIniLine,
-                                  &g_origParseModuleIniLine);
-    const bool ok2 = InstallHookT("mbCoreGame::initialize",
-                                  rva::mbCoreGame_initialize,
-                                  prolog::mbCoreGame_initialize,
-                                  sizeof(prolog::mbCoreGame_initialize),
-                                  &HookCoreGameInitialize,
-                                  &g_origCoreGameInit);
-    return ok1 && ok2;
+    return InstallHookT("mbCoreGame::initialize",
+                        rva::mbCoreGame_initialize,
+                        prolog::mbCoreGame_initialize,
+                        sizeof(prolog::mbCoreGame_initialize),
+                        &HookCoreGameInitialize,
+                        &g_origCoreGameInit);
 }
 
 #endif // _WIN32

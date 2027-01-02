@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <string_view>
 
 #include "core/rva.hpp"
 #include "core/game_types.hpp"
@@ -124,6 +125,7 @@ inline float NextWseRandUnit() {
 }
 
 // Path & logging utilities
+std::wstring MultiByteToWide(std::string_view src, UINT codePage);
 std::wstring ToExtendedWidePathIfNeeded(std::wstring path);
 std::wstring BuildDllSiblingPath(const wchar_t* filename);
 void BeginBootstrapLog();

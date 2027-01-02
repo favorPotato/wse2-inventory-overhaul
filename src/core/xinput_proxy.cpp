@@ -78,10 +78,10 @@ int WINAPI HookWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmd
                 static_cast<unsigned long long>(g_gameBase), kExpectedTimeDateStamp);
     }
 
-    // Install module.ini interception hooks before mbCoreGame::initialize runs
+    // Install mbCoreGame::initialize hook so config loads once the active module path is known
     if (!InstallConfigLifecycleHooks(&OnModuleConfigFinalized)) {
-        LogWarn("Failed to install config lifecycle hooks; falling back to disk-only wse2_inv.ini");
-        FinalizeRuntimeConfig("");
+        LogWarn("Failed to install config lifecycle hook; falling back to root wse2_inv.ini only");
+        FinalizeRuntimeConfig("", "");
         InstallConfiguredFeatureHooks();
     }
 

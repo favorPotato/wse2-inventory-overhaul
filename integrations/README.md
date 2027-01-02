@@ -38,7 +38,7 @@ To avoid polluting vanilla `languages/*/ui.csv` or `game_strings.csv` and to sta
 Follow [module_system/INTEGRATION_CHECKLIST.md](module_system/INTEGRATION_CHECKLIST.md):
 
 1. Copy `lua/wse2_inv/` into `<YourMod>/lua/wse2_inv/` and `lua/msfiles/header_operations.py` (declaring opcodes `2700..2726` and `4000..4013` required by WSE2 for `game.op.*`) into `<YourMod>/lua/msfiles/header_operations.py`.
-2. Add your `config.lua` and private locale CSVs.
+2. Add your `config.lua`, private locale CSVs, and `<YourMod>/wse2_inv.ini` declaring the engine switches your module opts into (`use_dynamic_inventory`, `stack_consumables_by_unit`, `can_stash_horses`, `disable_inventory_speed_penalty`, and any custom integer overrides).
 3. Prepend `package.path = "./?.lua;./?/init.lua;" .. package.path` (WSE2 runs Lua with `<ModDir>\lua\` as the module base path) and call `require("wse2_inv.init").setup(require("<your_mod>.config"))` in `<YourMod>/lua/main.lua`.
 4. Declare opcodes `4000..4013` in your Module System `header_operations.py`.
 5. Wrap only the thin entry points listed in the checklist with `(wse_inv_lua_call, "@handler", ...)`.

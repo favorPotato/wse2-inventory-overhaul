@@ -36,8 +36,8 @@ No translation unit under `src/ui/` references `MbTroop::inventory()` (`m_items[
 
 The `prolog::` namespace in [src/core/rva.hpp](../src/core/rva.hpp) verifies every hook/patch site plus the load-error exit jump target (`mbGame_loadTroops_errorCall`). Sites activate by feature gate:
 
-1. **Bootstrap, Config, Lua Bridge & Opcodes `4009`/`4013` (`6` trampolines, always active on a verified WSE2 PE64)**:
-   - `WinMain`, `mbCoreGame::parseModuleIniLine`, `mbCoreGame::initialize`, `mbStatement::executeWSE` (unconditional dispatch for `4009` `wse_inv_get_config` and `4013` `wse_inv_lua_call`, passing all non-plugin opcodes through unchanged), `WSELuaManager::doMainScript` (binds `_G.wse2_inv` before main script execution via dynamic `lua5164.dll` resolution), and `WSELuaManager::~WSELuaManager` (clears bound `lua_State*` and plugin CSV table).
+1. **Bootstrap, Config, Lua Bridge & Opcodes `4009`/`4013` (`5` trampolines, always active on a verified WSE2 PE64)**:
+   - `WinMain`, `mbCoreGame::initialize` (loads `<game_dir>/wse2_inv.ini` save-safe globals and `<Module>/wse2_inv.ini` module overrides via `g_modulePath`), `mbStatement::executeWSE` (unconditional dispatch for `4009` `wse_inv_get_config` and `4013` `wse_inv_lua_call`, passing all non-plugin opcodes through unchanged), `WSELuaManager::doMainScript` (binds `_G.wse2_inv` before main script execution via dynamic `lua5164.dll` resolution), and `WSELuaManager::~WSELuaManager` (clears bound `lua_State*` and plugin CSV table).
 2. **Independent Rule Patches (`0..2` sites)**:
    - `mbInventoryWindow::chestHorseCheck` (inline byte patch, `can_stash_horses = 1`).
    - `mbParty::calculateSpeed_invLoop` (mid-function jump bypass when `disable_inventory_speed_penalty = 1`; party-aware mid-stub `MidCalcSpeedAccum` when `disable_inventory_speed_penalty = 2` for either storage mode, or when `disable_inventory_speed_penalty = 0` and `use_dynamic_inventory = 1`).

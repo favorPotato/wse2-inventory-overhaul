@@ -8,7 +8,7 @@ For repository overview and installation see [README.md](../README.md). For inte
 
 ## 1. Configuration Switches, Precedence & Coupling
 
-All built-in feature switches default to `0`. Boolean keys accept `0`/`1` or `false`/`true`; `disable_inventory_speed_penalty` is a tri-state integer (`0`/`1`/`2`). Additional custom integer keys may be defined in any INI tier and queried through opcode `4009`.
+All built-in feature switches default to `0`. Boolean keys accept `0`/`1` or `false`/`true`; `disable_inventory_speed_penalty` is a tri-state integer (`0`/`1`/`2`). Additional custom integer keys may be defined in `<Module>/wse2_inv.ini` and queried through opcode `4009`.
 
 ### 1.1 Keys
 
@@ -21,36 +21,40 @@ All built-in feature switches default to `0`. Boolean keys accept `0`/`1` or `fa
   - `1`: Bypass penalty for all parties.
   - `2`: Bypass penalty for the player's main party only (`party->m_no == game->mainPartyNo()`); AI parties keep their penalty.
 - `enable_log` (default `0`): Diagnostic logging switch. Writes `wse2_inv.log` next to `XINPUT1_3.dll` only when set to `1`.
-- **Custom integer keys**: Any other key whose value parses as a base-10 integer (or `true` = `1` / `false` = `0`) is retained in an ASCII case-insensitive integer map across the same 3-tier precedence for queries via opcode `4009` (`wse_inv_get_config`). Non-integer lines (floats, strings, trailing garbage) are silently skipped.
+- **Custom integer keys**: Any other key in `<Module>/wse2_inv.ini` whose value parses as a base-10 integer (or `true` = `1` / `false` = `0`) is retained in an ASCII case-insensitive integer map for queries via opcode `4009` (`wse_inv_get_config`). Non-integer lines (floats, strings, trailing garbage) are silently skipped. Custom keys placed in `<game_dir>/wse2_inv.ini` are ignored.
 
-### 1.2 Three-Tier Precedence
+### 1.2 Two-File Configuration Model & Precedence
 
-Configuration is resolved from lowest to highest precedence; each higher tier overrides only the keys it explicitly defines:
+Configuration is resolved from two plain `key = value` files (no `[section]` header needed), from lowest to highest precedence; `<Module>/wse2_inv.ini` overrides only the keys it explicitly declares:
 
-1. **`<Module>/module.ini`** — Captured inside `mbCoreGame::parseModuleIniLine` across both the primary and extra line buffers before the native `bLoadModuleIniOptions` gate executes.
-2. **`<game_dir>/wse2_inv.ini` `[global]`** — File limit is `1 MiB`. Key-value lines appearing before the first `[section]` header belong to `[global]`.
-3. **`<game_dir>/wse2_inv.ini` `[module:<ModDir>]`** — Matched ASCII case-insensitively against `g_moduleName` with leading/trailing whitespace trimmed.
+1. **`<game_dir>/wse2_inv.ini`** (optional; lowest priority, `1 MiB` limit) — Intended for save-safe global user defaults that work on any unmodified module. Strictly whitelisted to `enable_log`, `use_list_inventory`, and `can_stash_horses`; all module-integration switches (`use_dynamic_inventory`, `stack_consumables_by_unit`, `disable_inventory_speed_penalty`) and custom integer keys placed here are silently ignored so unmodified modules and vanilla saves cannot be broken by a global setting.
+2. **`<Module>/wse2_inv.ini`** (module-owned; highest priority, `1 MiB` limit) — Loaded from `<g_modulePath>/wse2_inv.ini` inside `mbCoreGame::initialize`. Accepts all `6` built-in switches and arbitrary custom integer keys. Modules opt into dynamic inventory, consumable stacking, or speed-penalty hooks strictly by shipping this file.
 
-Example `wse2_inv.ini`:
+Example `<game_dir>/wse2_inv.ini` (optional global defaults):
 
 ```ini
-[global]
+enable_log = 0
 use_list_inventory = 1
-can_stash_horses = 1
+can_stash_horses = 0
+```
 
-[module:MyMod]
+Example `<Module>/wse2_inv.ini` (module opt-in):
+
+```ini
+use_list_inventory = 1
 use_dynamic_inventory = 1
 stack_consumables_by_unit = 1
-disable_inventory_speed_penalty = 0
-enable_log = 0
+can_stash_horses = 1
+disable_inventory_speed_penalty = 2
 ```
 
 ### 1.3 INI Syntax Rules
 
 - Leading UTF-8 BOM (`0xEF 0xBB 0xBF`) is stripped.
 - `;` and `#` start full-line or inline comments.
-- Keys and section names are matched ASCII case-insensitively. Unknown sections are ignored; unknown keys with valid integer values (or `true` / `false`) are stored as custom integer keys readable via opcode `4009`, and all other unknown lines are ignored.
-- Boolean values accept `true` / `false` (case-insensitive) or a base-10 integer (`0` = `false`, any non-zero integer = `true`). Tri-state `disable_inventory_speed_penalty` accepts `0`, `1`, `2` (`false` -> `0`, `true` -> `1`); out-of-range integers (`< 0` or `> 2`) and values with trailing garbage are rejected during INI parsing so a malformed override does not clobber a valid lower-layer setting (`NormalizeConfig` resets out-of-range struct values to `0`).
+- Plain top-level `key = value` lines are active by default. An optional `[global]` header is tolerated for compatibility; any other `[section]` header is skipped so stale per-module sections never leak into the active scope.
+- Keys are matched ASCII case-insensitively. Unknown keys with valid integer values (or `true` / `false`) in `<Module>/wse2_inv.ini` are stored as custom integer keys readable via opcode `4009`; all other unknown or non-whitelisted lines are ignored.
+- Boolean values accept `true` / `false` (case-insensitive) or a base-10 integer (`0` = `false`, any non-zero integer = `true`). Tri-state `disable_inventory_speed_penalty` accepts `0`, `1`, `2` (`false` -> `0`, `true` -> `1`); out-of-range integers (`< 0` or `> 2`) and values with trailing garbage are rejected during INI parsing (`NormalizeConfig` resets out-of-range struct values to `0`).
 
 ### 1.4 Forced Coupling & Hook Isolation
 
@@ -223,7 +227,7 @@ When `use_dynamic_inventory = 1`, [src/core/vm_opcodes.cpp](../src/core/vm_opcod
 10. **`4009` — `wse_inv_get_config` `(dst, key_str, [default_val])` [LHS]**
     Unconditional (always active regardless of feature switches). Accepts either a `string_id` or `sreg` key name. Key lookup trims surrounding ASCII whitespace (`' '`, `'\t'`, `'\r'`, `'\n'`), is ASCII case-insensitive, and normalizes ASCII spaces (`' '`) to underscores (`'_'`) so `strings.txt` / `quick_strings.txt` keys (whose `_` the engine converts to spaces on load) match seamlessly. Lookup order:
     1. Built-in normalized switches: `enable_log`, `use_list_inventory`, `use_dynamic_inventory`, `stack_consumables_by_unit`, `can_stash_horses` (`0`/`1`), and `disable_inventory_speed_penalty` (`0`/`1`/`2`).
-    2. Custom integer keys loaded across the 3-tier INI precedence (`<Module>/module.ini` < `wse2_inv.ini [global]` < `[module:<ModDir>]`).
+    2. Custom integer keys loaded from `<Module>/wse2_inv.ini`.
     3. `default_val` (defaults to `0` when omitted).
 
     > Do not translate or localize config-key string IDs in `languages/*/game_strings.csv`; localized text replaces the key name at runtime and causes lookup to fall back to `default_val`.
