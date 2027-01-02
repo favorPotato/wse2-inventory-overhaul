@@ -1,4 +1,5 @@
 #include "ui/list_internal.hpp"
+#include "core/config.hpp"
 
 #include <algorithm>
 #include <string>
@@ -445,6 +446,86 @@ void BuildCenterAndChromeUi(ListWindowState& st, RglContainerWidget* root, MbInv
         st.dragGhostIcon->zOffset() = kZDragGhost;
         st.dragGhostIcon->hide();
     }
+
+    // 7. Lightweight non-blocking transient toast (vanilla96 capacity-full hint)
+    const float toastX = kCenterX + 0.014f;
+    const float toastW = kCenterW - 0.028f;
+    const float toastY = kHeaderY - 0.036f;
+    const float toastH = 0.028f;
+    st.toastBg = CreateSolidFramedBox(root, toastX, toastY, toastW, toastH, kZToastBg,
+                                      kColorPopupBg, kColorPopupBorder, 0.0020f, kColorPopupOutline,
+                                      /*opaqueDepthWrite=*/false);
+    if (st.toastBg) {
+        st.toastBg->disable();
+        st.toastBg->hide();
+    }
+    st.toastText = CreateCleanText(root, "", toastX + 0.008f, toastY, toastW - 0.016f, toastH,
+                                   0.0148f, kColorHelpTitle, kTextFlagCenterAlign | kTextFlagSingleLine);
+    if (st.toastText) {
+        st.toastText->zOffset() = kZToastChild;
+        st.toastText->disable();
+        st.toastText->hide();
+    }
+}
+
+void RebuildHelpPopoverUi(ListWindowState& st, MbInventoryWindow* win) {
+    if (!win || !win->popupWidget()) return;
+    RglContainerWidget* root = win->popupWidget();
+
+    auto detachHelpWidget = [&](RglWidget*& w) {
+        if (!w) return;
+        st.customRootChildren.erase(
+            std::remove(st.customRootChildren.begin(), st.customRootChildren.end(), w),
+            st.customRootChildren.end());
+        root->removeChild(w, true);
+        w = nullptr;
+    };
+
+    detachHelpWidget(st.helpBg);
+    for (int i = 0; i < kMaxHelpDividers; ++i) {
+        detachHelpWidget(st.helpDividers[i]);
+    }
+    for (int i = 0; i < kMaxHelpLines; ++i) {
+        detachHelpWidget(st.helpLines[i]);
+    }
+
+    BuildHelpPopoverUi(st, root, GetAspectComp());
+
+    if (st.helpBg) st.customRootChildren.push_back(st.helpBg);
+    for (int i = 0; i < kMaxHelpDividers; ++i) {
+        if (st.helpDividers[i]) st.customRootChildren.push_back(st.helpDividers[i]);
+    }
+    for (int i = 0; i < kMaxHelpLines; ++i) {
+        if (st.helpLines[i]) st.customRootChildren.push_back(st.helpLines[i]);
+    }
+
+    SetHelpPopoverVisible(st, st.helpOpen);
+}
+
+void HideCapacityFullToast(ListWindowState& st) {
+    st.toastTimerSec = 0.0f;
+    if (st.toastBg)   st.toastBg->hide();
+    if (st.toastText) st.toastText->hide();
+}
+
+void ShowCapacityFullToast(ListWindowState& st, MbInventoryWindow* win, CapacityLimitReason reason) {
+    if (!st.uiBuilt || !win || g_config.use_dynamic_inventory) return;
+    const char* key = CapacityLimitLocKey(reason);
+    const char* fb  = CapacityLimitFallback(reason);
+    if (!key || key[0] == '\0') return;
+    const std::string msg = TrimTrailingSpaces(LocText(key, fb));
+    if (msg.empty()) return;
+
+    if (st.toastText) {
+        const float maxW = std::max(0.060f, st.toastText->upperRight().x - 0.004f);
+        FitSingleLineTextToWidget(st.toastText, msg, maxW, 0.0148f, 0.70f, GetAspectComp());
+        CenterWidgetTextInk(st.toastText, true, true);
+        st.toastText->show();
+    }
+    if (st.toastBg) {
+        st.toastBg->show();
+    }
+    st.toastTimerSec = 1.8f;
 }
 
 } // namespace wse2inv::list_ui

@@ -54,3 +54,5 @@ ui_inv_locked_unlock_tip|Zamčeno (kliknutím odemknete)
 ui_inv_cat_total_items|Celkem kusů: %d
 ui_inv_footer_queue_hint|Přetažení nebo Nahoru / Dolů řadí
 ui_inv_footer_battle_hint|Bitevní změny se po bitvě vrátí
+ui_inv_player_full|Inventář je plný
+ui_inv_container_full|Cílové úložiště je plné

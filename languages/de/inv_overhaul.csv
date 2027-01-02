@@ -54,3 +54,5 @@ ui_inv_locked_unlock_tip|Gesperrt (Klicken zum Entsperren)
 ui_inv_cat_total_items|Gegenstände gesamt: %d
 ui_inv_footer_queue_hint|Ziehen oder Pfeiltasten zum Sortieren
 ui_inv_footer_battle_hint|Gefechtsänderungen werden zurückgesetzt
+ui_inv_player_full|Inventar ist voll
+ui_inv_container_full|Zielbehälter ist voll

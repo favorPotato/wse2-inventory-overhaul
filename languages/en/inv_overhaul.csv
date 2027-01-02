@@ -54,3 +54,5 @@ ui_inv_locked_unlock_tip|Locked (click to unlock)
 ui_inv_cat_total_items|Total items: %d
 ui_inv_footer_queue_hint|Drag or Up / Down to sort
 ui_inv_footer_battle_hint|Battle changes revert after
+ui_inv_player_full|Inventory is full
+ui_inv_container_full|Target container is full

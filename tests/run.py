@@ -66,6 +66,108 @@ EXPECTED_LANGUAGES: tuple[str, ...] = (
 
 FORMAT_TOKEN_RE = re.compile(r"%(?:[0-9.]*[dfs])")
 
+_FORBIDDEN_CJK_CHARS: dict[int, str] = {
+    0x2192: "arrow right",
+    0x2191: "arrow up",
+    0x2193: "arrow down",
+    0x2014: "em dash",
+    0xFF0C: "fullwidth comma",
+    0x3002: "ideographic period",
+    0xFF1A: "fullwidth colon",
+    0xFF1B: "fullwidth semicolon",
+    0xFF01: "fullwidth exclamation",
+    0xFF1F: "fullwidth question",
+    0xFF08: "fullwidth left paren",
+    0xFF09: "fullwidth right paren",
+    0x201C: "smart left double quote",
+    0x201D: "smart right double quote",
+    0x2018: "smart left single quote",
+    0x2019: "smart right single quote",
+    0x3001: "ideographic comma",
+    0x3010: "left black lenticular bracket",
+    0x3011: "right black lenticular bracket",
+}
+_CJK_PUNCT_NO_DOUBLE = frozenset(":,.;!?)]")
+_CJK_OPEN_BRACKET = frozenset("([")
+_CJK_TRAIL_PUNCT = frozenset(":,.;!?)]")
+
+
+def _is_han(cp: int) -> bool:
+    return (
+        (0x4E00 <= cp <= 0x9FFF)
+        or (0x3400 <= cp <= 0x4DBF)
+        or (0xF900 <= cp <= 0xFAFF)
+    )
+
+
+def _validate_cjk_spacing_line(line: str) -> str | None:
+    n = len(line)
+    if n == 0:
+        return None
+    for idx, ch in enumerate(line):
+        cp = ord(ch)
+        if cp in _FORBIDDEN_CJK_CHARS:
+            return f"forbidden char U+{cp:04X} ({_FORBIDDEN_CJK_CHARS[cp]}) at index {idx + 1}"
+    if n >= 2 and line[-1] == " " and line[-2] in _CJK_TRAIL_PUNCT:
+        return "trailing space after closing ASCII punctuation"
+
+    i = 0
+    while i < n:
+        ch = line[i]
+        cp = ord(ch)
+        if _is_han(cp):
+            spaces = 0
+            j = i + 1
+            while j < n and line[j] == " ":
+                spaces += 1
+                j += 1
+            if j >= n:
+                if spaces != 1:
+                    return f"trailing CJK char must be followed by 1 space (got {spaces})"
+            else:
+                nxt = line[j]
+                nxt_cp = ord(nxt)
+                if _is_han(nxt_cp):
+                    if spaces != 1:
+                        return f"CJK followed by CJK must have 1 space (got {spaces}) at {i + 1}"
+                elif nxt_cp < 0x80:
+                    is_fmt = nxt == "%" and bool(FORMAT_TOKEN_RE.match(line, j))
+                    expected = 1 if (nxt in _CJK_PUNCT_NO_DOUBLE or is_fmt) else 2
+                    if spaces != expected:
+                        return (
+                            f"CJK followed by ASCII '{nxt}' must have {expected} spaces "
+                            f"(got {spaces}) at {i + 1}"
+                        )
+            i = j
+        elif cp < 0x80 and ch != " ":
+            spaces = 0
+            j = i + 1
+            while j < n and line[j] == " ":
+                spaces += 1
+                j += 1
+            if j < n and _is_han(ord(line[j])):
+                if ch in _CJK_OPEN_BRACKET:
+                    if spaces != 0:
+                        return f"opening bracket '{ch}' before CJK must have 0 spaces (got {spaces}) at {i + 1}"
+                elif ch == "}":
+                    if spaces > 1:
+                        return f"placeholder '}}' before CJK must have 0 or 1 space (got {spaces}) at {i + 1}"
+                elif spaces != 1:
+                    return f"ASCII '{ch}' before CJK must have 1 space (got {spaces}) at {i + 1}"
+            i = j
+        else:
+            i += 1
+    return None
+
+
+def _validate_cjk_spacing(val: str) -> str | None:
+    normalized = val.replace("\\n", "\n").replace("^", "\n")
+    for line_no, line in enumerate(normalized.split("\n"), start=1):
+        err = _validate_cjk_spacing_line(line)
+        if err is not None:
+            return f"line {line_no}: {err}"
+    return None
+
 
 def detect_host_cxx() -> list[str]:
     zig = shutil.which("zig")
@@ -136,6 +238,8 @@ def verify_csv_parity(root_dir: Path) -> int:
         raw = csv_path.read_bytes()
         if raw.startswith(b"\xef\xbb\xbf"):
             errors.append(f"{lang}: unexpected UTF-8 BOM")
+        if not raw.endswith(b"\r\n"):
+            errors.append(f"{lang}: missing trailing CRLF")
 
         try:
             text = raw.decode("utf-8")
@@ -158,6 +262,8 @@ def verify_csv_parity(root_dir: Path) -> int:
             if not line:
                 errors.append(f"{lang}:{idx}: empty line")
                 continue
+            if "\u2014" in line:
+                errors.append(f"{lang}:{idx}: forbidden em-dash U+2014")
             if "|" not in line:
                 errors.append(f"{lang}:{idx}: missing '|' separator")
                 continue
@@ -168,6 +274,10 @@ def verify_csv_parity(root_dir: Path) -> int:
             if key in seen_keys:
                 errors.append(f"{lang}:{idx}: duplicate key '{key}'")
                 continue
+            if lang in ("cns", "cnt"):
+                cjk_err = _validate_cjk_spacing(val)
+                if cjk_err is not None:
+                    errors.append(f"{lang}:{key}: spacing violation ({cjk_err}): {val!r}")
             seen_keys.add(key)
             entries.append((key, val))
 

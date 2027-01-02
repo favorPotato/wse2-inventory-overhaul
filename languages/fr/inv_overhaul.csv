@@ -54,3 +54,5 @@ ui_inv_locked_unlock_tip|Verrouillé (cliquer pour déverrouiller)
 ui_inv_cat_total_items|Total d'objets : %d
 ui_inv_footer_queue_hint|Glisser ou Haut / Bas pour trier
 ui_inv_footer_battle_hint|Changements annulés après bataille
+ui_inv_player_full|L'inventaire est plein
+ui_inv_container_full|Le conteneur cible est plein

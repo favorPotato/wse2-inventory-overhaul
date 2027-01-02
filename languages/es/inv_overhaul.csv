@@ -54,3 +54,5 @@ ui_inv_locked_unlock_tip|Bloqueado (clic para desbloquear)
 ui_inv_cat_total_items|Total de objetos: %d
 ui_inv_footer_queue_hint|Arrastra o usa Arriba / Abajo
 ui_inv_footer_battle_hint|Cambios solo para esta batalla
+ui_inv_player_full|El inventario está lleno
+ui_inv_container_full|El contenedor de destino está lleno

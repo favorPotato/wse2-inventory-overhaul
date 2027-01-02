@@ -213,6 +213,7 @@ void RollbackAllSessionChanges(ListWindowState& st, MbInventoryWindow* win) {
     CloseBatchDrawer(st.leftPane);
     CloseBatchDrawer(st.rightPane);
     CancelCustomDrag(st);
+    HideCapacityFullToast(st);
     st.charDragging                  = false;
     st.charDragRotated               = false;
     st.equipLmbDownSlot              = -1;
@@ -241,6 +242,7 @@ void CloseInventoryWindowCleanly(ListWindowState& st, MbInventoryWindow* win, bo
     const int32_t leftTroopNo   = st.leftPane.troopNo;
     BlurAllCustomTextBoxes(st);
     CancelCustomDrag(st);
+    HideCapacityFullToast(st);
     st.dragCancelledWhileHeld = false;
     ClearNativeTooltip();
     ClearHoverTooltipContext();

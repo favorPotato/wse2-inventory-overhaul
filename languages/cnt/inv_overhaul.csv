@@ -54,3 +54,5 @@ ui_inv_locked_unlock_tip|已 鎖 定  (單 擊 解 除 )
 ui_inv_cat_total_items|總 件 數 : %d
 ui_inv_footer_queue_hint|拖 曳 或 上 下 鍵 可 排 序 
 ui_inv_footer_battle_hint|戰 場 調 整 僅 本 場 有 效 
+ui_inv_player_full|物 品 欄 已 滿 
+ui_inv_container_full|目 標 容 器 已 滿 

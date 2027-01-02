@@ -221,6 +221,15 @@ TransferLimitResult ComputeMaxTransferable(int32_t availableQty,
                                            int32_t targetFreeSlots,
                                            bool targetIsPlayer);
 
+inline bool ShouldNotifyCapacityFull(const TransferLimitResult& res) {
+    return res.maxCount <= 0 &&
+           (res.reason == CapacityLimitReason::PlayerFull ||
+            res.reason == CapacityLimitReason::ContainerFull);
+}
+
+const char* CapacityLimitLocKey(CapacityLimitReason reason);
+const char* CapacityLimitFallback(CapacityLimitReason reason);
+
 int32_t ClampDrawerQuantity(int32_t rawInput, int32_t maxTransferable);
 
 // Verified RGL widget percentage converter (0x32a180)

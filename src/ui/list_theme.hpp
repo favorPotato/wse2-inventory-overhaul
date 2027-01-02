@@ -95,6 +95,8 @@ inline constexpr float kZDropChild           = 26.0f;
 inline constexpr float kZHelpBg              = 28.0f;
 inline constexpr float kZHelpChild           = 30.0f;
 inline constexpr float kZDragHighlight       = 65.0f;
+inline constexpr float kZToastBg             = 70.0f;
+inline constexpr float kZToastChild          = 71.0f;
 inline constexpr float kZDragGhost           = 75.0f;
 
 // Warm medieval parchment & dark walnut palette

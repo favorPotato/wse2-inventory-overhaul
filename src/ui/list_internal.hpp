@@ -317,6 +317,11 @@ struct ListWindowState {
     RglSimpleButtonWidget* resetBtn         = nullptr;
     RglSimpleButtonWidget* doneBtn          = nullptr;
 
+    // Transient full-capacity toast (vanilla96 mode)
+    RglWidget*             toastBg          = nullptr;
+    RglWidget*             toastText        = nullptr;
+    float                  toastTimerSec    = 0.0f;
+
     // Top-layer drag ghost item icon & valid drop target warm-gold border highlights
     RglWidget*             dragGhostIcon    = nullptr;
     RglWidget*             dragPaneHiLeft   = nullptr;
@@ -582,6 +587,8 @@ void BlurAllCustomTextBoxes(ListWindowState& st);
 void ArrangePaperdollEquipmentSlots(ListWindowState& st, MbInventoryWindow* win);
 void BuildCenterAndChromeUi(ListWindowState& st, RglContainerWidget* root, MbInventoryWindow* win);
 void RebuildHelpPopoverUi(ListWindowState& st, MbInventoryWindow* win);
+void ShowCapacityFullToast(ListWindowState& st, MbInventoryWindow* win, CapacityLimitReason reason);
+void HideCapacityFullToast(ListWindowState& st);
 void DestroyCustomListUiWidgets(ListWindowState& st, MbInventoryWindow* win);
 void EnsureListUiConstructed(ListWindowState& st, MbInventoryWindow* win);
 

@@ -54,3 +54,5 @@ ui_inv_locked_unlock_tip|Kilitli (açmak için tıklayın)
 ui_inv_cat_total_items|Toplam eşya: %d
 ui_inv_footer_queue_hint|Sürükle veya Yukarı / Aşağı ile sırala
 ui_inv_footer_battle_hint|Değişiklikler savaş sonrası geri alınır
+ui_inv_player_full|Envanter dolu
+ui_inv_container_full|Hedef depo dolu

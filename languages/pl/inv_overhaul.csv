@@ -54,3 +54,5 @@ ui_inv_locked_unlock_tip|Zablokowane (kliknij, aby odblokować)
 ui_inv_cat_total_items|Łącznie sztuk: %d
 ui_inv_footer_queue_hint|Przeciągnij lub Góra / Dół
 ui_inv_footer_battle_hint|Zmiany cofane po bitwie
+ui_inv_player_full|Ekwipunek jest pełny
+ui_inv_container_full|Docelowy pojemnik jest pełny

@@ -584,6 +584,24 @@ TransferLimitResult ComputeMaxTransferable(int32_t availableQty,
     return res;
 }
 
+const char* CapacityLimitLocKey(CapacityLimitReason reason) {
+    switch (reason) {
+        case CapacityLimitReason::PlayerFull:    return "ui_inv_player_full";
+        case CapacityLimitReason::ContainerFull: return "ui_inv_container_full";
+        case CapacityLimitReason::None:
+        default:                                 return "";
+    }
+}
+
+const char* CapacityLimitFallback(CapacityLimitReason reason) {
+    switch (reason) {
+        case CapacityLimitReason::PlayerFull:    return "Inventory is full";
+        case CapacityLimitReason::ContainerFull: return "Target container is full";
+        case CapacityLimitReason::None:
+        default:                                 return "";
+    }
+}
+
 int32_t ClampDrawerQuantity(int32_t rawInput, int32_t maxTransferable) {
     if (maxTransferable <= 1) return 1;
     if (rawInput < 1) return 1;

@@ -54,3 +54,5 @@ ui_inv_locked_unlock_tip|Zárolva (kattints a feloldáshoz)
 ui_inv_cat_total_items|Összes darab: %d
 ui_inv_footer_queue_hint|Húzással vagy Fel / Le rendezhető
 ui_inv_footer_battle_hint|Csata után visszaáll az eredeti
+ui_inv_player_full|A felszerelés megtelt
+ui_inv_container_full|A céltároló megtelt

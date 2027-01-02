@@ -803,6 +803,21 @@ int TestBidirectionalCapacityClamping() {
     auto rFullContainer = ComputeMaxTransferable(5, false, true, 0, false);
     CHECK(rFullContainer.maxCount == 0 && rFullContainer.reason == CapacityLimitReason::ContainerFull);
 
+    // Fix 4: Full-capacity notification helper + localization key/fallback contract
+    CHECK(!ShouldNotifyCapacityFull(r1));
+    CHECK(!ShouldNotifyCapacityFull(r2));
+    CHECK(!ShouldNotifyCapacityFull(r3));
+    CHECK(!ShouldNotifyCapacityFull(rZeroQty));
+    CHECK(!ShouldNotifyCapacityFull(rNegQty));
+    CHECK(ShouldNotifyCapacityFull(rFullPlayer));
+    CHECK(ShouldNotifyCapacityFull(rFullContainer));
+    CHECK(std::string(CapacityLimitLocKey(CapacityLimitReason::PlayerFull)) == "ui_inv_player_full");
+    CHECK(std::string(CapacityLimitLocKey(CapacityLimitReason::ContainerFull)) == "ui_inv_container_full");
+    CHECK(std::string(CapacityLimitLocKey(CapacityLimitReason::None)).empty());
+    CHECK(std::string(CapacityLimitFallback(CapacityLimitReason::PlayerFull)) == "Inventory is full");
+    CHECK(std::string(CapacityLimitFallback(CapacityLimitReason::ContainerFull)) == "Target container is full");
+    CHECK(std::string(CapacityLimitFallback(CapacityLimitReason::None)).empty());
+
     // Blur auto-clamp drawer input
     CHECK(ClampDrawerQuantity(0, 12) == 1);
     CHECK(ClampDrawerQuantity(-5, 12) == 1);

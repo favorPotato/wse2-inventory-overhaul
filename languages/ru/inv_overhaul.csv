@@ -54,3 +54,5 @@ ui_inv_locked_unlock_tip|Закреплено (нажмите, чтобы отк
 ui_inv_cat_total_items|Всего предметов: %d
 ui_inv_footer_queue_hint|Перетаскивание и Вверх / Вниз
 ui_inv_footer_battle_hint|Изменения действуют только в бою
+ui_inv_player_full|Инвентарь полон
+ui_inv_container_full|Целевой контейнер полон

@@ -6,6 +6,7 @@
 #include "ui/atlas_dx9.hpp"
 #include "ui/tooltip_cmp.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -305,6 +306,13 @@ void HookFrameMove(MbInventoryWindow* win, float dt) {
     bool drawerInteracted = false;
     bool drawerSubmitted  = false;
 
+    if (st.toastTimerSec > 0.0f) {
+        st.toastTimerSec -= std::clamp(dt, 0.0f, 0.1f);
+        if (st.toastTimerSec <= 0.0f) {
+            HideCapacityFullToast(st);
+        }
+    }
+
     UpdateDragActivationAndVisuals(st, win, input, cursor, dt);
     ProcessPaneInput(st, st.leftPane, st.rightPane, win, input, cursor, scrollDelta,
                      boxConsumedEsc, anySbConsumed, drawerInteracted, drawerSubmitted);
@@ -523,6 +531,8 @@ void ListWindowState::clearWidgetsOnly() {
     for (int i = 0; i < kMaxHelpLines; ++i) helpLines[i] = nullptr;
     paymentBg = paymentText = nullptr;
     cancelBtn = resetBtn = doneBtn = nullptr;
+    toastBg = toastText = nullptr;
+    toastTimerSec = 0.0f;
     dragGhostIcon = dragPaneHiLeft = dragPaneHiRight = dragInsertBar = nullptr;
     for (int s = 0; s < 9; ++s) dragEquipHiFrames[s] = nullptr;
 }

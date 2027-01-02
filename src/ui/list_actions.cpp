@@ -152,6 +152,10 @@ int32_t TransferRowItems(ListWindowState& st,
     const bool srcOrdered = (!srcPane.isRightPane && st.leftOrderedSlots);
     const bool dstOrdered = (!dstPane.isRightPane && st.leftOrderedSlots);
 
+    if (IsRowTransferBlocked(st, srcPane, dstPane, row)) {
+        return 0;
+    }
+
     const bool dstFinite = !g_config.use_dynamic_inventory;
     const int32_t dstFree = adapter->getFreeSlots(dstPane.troopNo);
     const TransferLimitResult limit = ComputeMaxTransferable(
@@ -161,9 +165,10 @@ int32_t TransferRowItems(ListWindowState& st,
         dstFree,
         dstPane.isRightPane);
     const int32_t qty = limit.maxCount;
-    if (qty <= 0) return 0;
-
-    if (IsRowTransferBlocked(st, srcPane, dstPane, row)) {
+    if (qty <= 0) {
+        if (!g_config.use_dynamic_inventory && ShouldNotifyCapacityFull(limit)) {
+            ShowCapacityFullToast(st, win, limit.reason);
+        }
         return 0;
     }
 
@@ -198,6 +203,7 @@ int32_t TransferRowItems(ListWindowState& st,
     if (actualAdded <= 0) {
         return 0;
     }
+    HideCapacityFullToast(st);
 
     if (srcOrdered) {
         if (srcPane.selectedSlotIdx >= 0 && !row.sourceSlots.empty() &&
@@ -271,6 +277,7 @@ bool EquipRowToCenterTroop(ListWindowState& st,
         const bool freesPlayerSlot = (!buyingFromMerchant && srcPane.troopNo == st.rightPane.troopNo);
         if (displaced.isValid() && !g_config.use_dynamic_inventory && !freesPlayerSlot &&
             adapter->getFreeSlots(st.rightPane.troopNo) <= 0) {
+            ShowCapacityFullToast(st, win, CapacityLimitReason::PlayerFull);
             return false;
         }
         std::unique_ptr<StorageSnapshot> srcOrderedSnap;
@@ -329,7 +336,15 @@ bool UnequipCenterSlotToPane(ListWindowState& st,
     if (!eq.isValid()) return false;
 
     const bool dstFinite = !g_config.use_dynamic_inventory;
-    if (dstFinite && adapter->getFreeSlots(dstPane.troopNo) <= 0) return false;
+    const TransferLimitResult limit = ComputeMaxTransferable(
+        1, g_config.use_dynamic_inventory, dstFinite,
+        adapter->getFreeSlots(dstPane.troopNo), dstPane.isRightPane);
+    if (limit.maxCount <= 0) {
+        if (!g_config.use_dynamic_inventory && ShouldNotifyCapacityFull(limit)) {
+            ShowCapacityFullToast(st, win, limit.reason);
+        }
+        return false;
+    }
 
     const MbItemKind* k = GetItemKindSafe(eq.m_itemKindNo);
     if (!k) return false;
@@ -491,7 +506,12 @@ void OpenStackedBatchDrawer(ListWindowState& st, MbInventoryWindow* win, PaneSta
     const auto lim = ComputeMaxTransferable(row.quantity, g_config.use_dynamic_inventory,
                                             dstFinite, adapter->getFreeSlots(dstPane.troopNo),
                                             dstPane.isRightPane);
-    if (lim.maxCount <= 0) return;
+    if (lim.maxCount <= 0) {
+        if (!g_config.use_dynamic_inventory && ShouldNotifyCapacityFull(lim)) {
+            ShowCapacityFullToast(st, win, lim.reason);
+        }
+        return;
+    }
 
     // Enforce single-drawer exclusivity across panes.
     CloseBatchDrawer(dstPane);
