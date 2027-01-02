@@ -51,4 +51,12 @@ std::string FormatUnitConsumableWeight(float unitWeight);
 // or a Warband untranslated internal placeholder prefixed with "{!}".
 std::string ResolveChestDisplayTitle(const std::string& troopName, const std::string& fallbackChest);
 
+// Pure UTF-8 CJK / whitespace helpers
+bool        IsCjkIdeographAt(const std::string& s, size_t pos);
+bool        ContainsCjkIdeograph(const std::string& s);
+bool        EndsWithCjkIdeograph(const std::string& s);
+std::string TrimTrailingSpaces(std::string s);
+std::string TrimSpaces(std::string s);
+std::string PadTrailingCjk(std::string s);
+
 } // namespace wse2inv

@@ -6,50 +6,13 @@
 namespace wse2inv::list_ui {
 
 // ===========================================================================
-// UTF-8, CJK, Clipboard & Modifier Helpers
+// Colon, Width Measurement & Modifier Helpers
 // ===========================================================================
-
-std::string TrimSpaces(std::string s) {
-    s = TrimTrailingSpaces(std::move(s));
-    size_t start = 0;
-    const size_t n = s.size();
-    while (start < n) {
-        const unsigned char c = static_cast<unsigned char>(s[start]);
-        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
-            ++start;
-            continue;
-        }
-        if (start + 2U < n &&
-            c == 0xE3U &&
-            static_cast<unsigned char>(s[start + 1U]) == 0x80U &&
-            static_cast<unsigned char>(s[start + 2U]) == 0x80U) {
-            start += 3U;
-            continue;
-        }
-        break;
-    }
-    return (start > 0) ? s.substr(start) : s;
-}
-
-bool EndsWithCjkIdeograph(const std::string& s) {
-    return s.size() >= 3U && IsCjkIdeographAt(s, s.size() - 3U);
-}
-
-bool IsCjkUi() {
-    return ContainsCjkIdeograph(LocText("ui_inv_cat_all", "All"));
-}
 
 bool UsesSpaceBeforeColon() {
     if (IsCjkUi()) return true;
     const std::string sample = LocText("ui_price", "Price: %d");
     return sample.find(" :") != std::string::npos;
-}
-
-std::string PadTrailingCjk(std::string s) {
-    if (EndsWithCjkIdeograph(s)) {
-        s.push_back(' ');
-    }
-    return s;
 }
 
 // Normalizes full-width/CJK colons to half-width while preserving each language's native colon spacing.

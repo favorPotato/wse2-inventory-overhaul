@@ -673,6 +673,9 @@ void RefreshAllListUi(ListWindowState& st, MbInventoryWindow* win) {
     st.lastLeftOrderedGen        = ordOv.generation;
     st.leftPane.orderedSlotMode  = ordOv.active;
     st.rightPane.orderedSlotMode = false;
+    if (st.uiBuilt && st.leftOrderedSlots != st.builtHelpOrderedSlots) {
+        RebuildHelpPopoverUi(st, win);
+    }
     NotifyModStatusBarRefresh(st, st.originalMode);
     RebuildPaneRows(st, st.leftPane, win);
     RebuildPaneRows(st, st.rightPane, win);

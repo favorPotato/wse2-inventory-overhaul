@@ -8,14 +8,14 @@ For user-facing switches, VM opcodes, and savegame formats see [modding-api.md](
 
 ## 1. Directory Boundaries & Host-Testable Layering
 
-The codebase contains `30` `.cpp` translation units: `15` under `src/core/` and `15` under `src/ui/`. Modules split cleanly along the OS/engine dependency boundary:
+The codebase contains `34` `.cpp` translation units: `15` under `src/core/` and `19` under `src/ui/`. Modules split cleanly along the OS/engine dependency boundary:
 
 - **Host-portable pure C++20 modules** (zero `<windows.h>`, Direct3D 9, or live WSE2 process dependencies):
   - `src/core/`: `game_types.hpp`, `rva.hpp`, `x64_decode.hpp`, `inv_core_logic.hpp`, `inv_core_logic.cpp`, `inv_vm_logic.cpp`, `config.{hpp,cpp}` (parser/resolver core), `csv_table.{hpp,cpp}`
   - `src/ui/`: `text_format.{hpp,cpp}`, `trade_ledger.{hpp,cpp}`, `compare_logic.{hpp,cpp}`, `session_model.{hpp,cpp}`
 - **Win32 / RGL / Direct3D 9 runtime modules**:
   - `src/core/`: `xinput_proxy.cpp`, `hook.{hpp,cpp}`, `common.{hpp,cpp}`, `storage_{adapter.hpp,vanilla.cpp,dynamic.cpp}`, `dyn_hooks.{hpp,cpp}`, `dyn_hooks_internal.hpp`, `dyn_mid_stubs.cpp`, `dyn_{troop,game}_hooks.cpp`, `lua_bridge.{hpp,cpp}`, `vm_opcodes.{hpp,cpp}`
-  - `src/ui/`: `rgl_utils.{hpp,cpp}`, `atlas_dx9.{hpp,cpp}`, `tooltip_cmp.{hpp,cpp}`, `list_{internal.hpp,build.cpp,widgets.cpp,text_mesh.cpp,render_pane.cpp,render.cpp,actions.cpp,input.cpp,window.{hpp,cpp}}`
+  - `src/ui/`: `rgl_utils.{hpp,cpp}`, `atlas_dx9.{hpp,cpp}`, `tooltip_internal.hpp`, `tooltip_{cmp.hpp,cmp.cpp,style.cpp}`, `list_{theme.hpp,internal.hpp,build.cpp,build_center.cpp,widgets.cpp,text_mesh.cpp,render_pane.cpp,render.cpp,actions.cpp,session.cpp,input.cpp,input_center.cpp,window.{hpp,cpp}}`
 
 Dependencies point inward from runtime glue toward pure logic modules. Because pure modules carry no Win32 or DX9 headers, [tests/run.py](../tests/run.py) compiles `test_inv_core` and `test_ui_session` natively on both Linux and Windows (with optional `--sanitize` enabling ASan + UBSan), validates 11-language CSV parity under `languages/*/inv_overhaul.csv`, and optionally invokes [tests/verify_prologues.py](../tests/verify_prologues.py) against a WSE2 executable.
 
@@ -88,7 +88,7 @@ Each row tracks diff-cache keys (`boundKey64`, `boundLocked`, `boundSelected`, `
 
 ### 4.4 Contextual Help Popover, `?` Indicator & Left-Footer Scene Cues
 
-- **Context-scoped `?` help popover** (`list_build.cpp`): The `Shortcuts` section is always present; `Queue Sorting` is built only when `st.leftOrderedSlots` (opcode `4011`) is active, and `Battle Rules` is built only when `st.isBattleMode` is active. Popover height shrinks to fit only the active sections.
+- **Context-scoped `?` help popover** (`list_build_center.cpp`): The `Shortcuts` section is always present; `Queue Sorting` is built only when `st.leftOrderedSlots` (opcode `4011`) is active, and `Battle Rules` is built only when `st.isBattleMode` is active. Popover height shrinks to fit only the active sections.
 - **In-place left-footer scene cue (`list_render_pane.cpp`, `list_input.cpp`)**: Players who inspect `?` once on the world map assume its contents are static and rarely re-hover `?` in specialized screens. Because the left pane's left footer slot (`leftPane.footerCapText`) is unused in dynamic mode (and in non-dynamic mode for non-hero `tempTroopNo` containers such as queues and battle baggage), it surfaces a concise single-line scene cue directly beneath the relevant list—`ui_inv_footer_queue_hint` for ordered queues and `ui_inv_footer_battle_hint` for battle baggage—while finite-capacity containers retain priority for `Capacity: X / Y`. Hovering that footer cue displays the exact corresponding section (`Queue Sorting` or `Battle Rules`) immediately via `ShowMultiLineStyledTooltip`, reusing the same localization keys as the `?` popover.
 - **`?` button contextual badge (`list_build.cpp`, `list_render.cpp`)**: Whenever extra scene rules are active (`st.leftOrderedSlots || st.isBattleMode`), the idle `?` button switches from warm parchment to burnished gold with a crimson-seal corner pip (`st.helpBadge`, hidden while the popover is open) to signal that context-specific rules are available.
 
@@ -137,7 +137,7 @@ Execute these steps in order when targeting a new WSE2 PE64 binary:
 3. **Audit mid-function stub contracts** in [src/core/dyn_mid_stubs.cpp](../src/core/dyn_mid_stubs.cpp) (`saveTroops_invLoop`, `loadTroops_invLoop` including its `rglLoadError` error-exit stack restoration, `updateHour_lameLoop`, and `calculateSpeed_invLoop`) and the `chestHorseCheck` inline patch displacement against the target binary's disassembly.
 4. **Audit ABI layouts**: Compare class sizes, field offsets, and vtable indices in [src/core/game_types.hpp](../src/core/game_types.hpp) plus inline engine offsets (`config.cpp`, `atlas_dx9.cpp`, `list_text_mesh.cpp`, `list_window.cpp`, `list_actions.cpp`, `tooltip_cmp.cpp`) against the previous version baseline under [docs/abi/](./abi/), and add `docs/abi/wse2-<ver>.md` for the new binary.
 5. **Build and run host tests**: Execute `uv run scripts/build.py` and `uv run tests/run.py --sanitize --exe <new_exe>`.
-6. **Run the live in-game regression matrix**: Verify `use_dynamic_inventory = 0/1`, `stack_consumables_by_unit = 0/1` bidirectional save migration, LIFO trade with `Cancel` / `Reset` slot undo, `Alt+Tab` D3D device reset, live aspect-ratio change, all `11` locales, `can_stash_horses`, tri-state `disable_inventory_speed_penalty = 0/1/2`, opcodes `4000..4012`, `wse_inventory_status_bar_refresh` `param3 = is_battle_mode`, and `wse_inventory_window_closed`.
+6. **Run the live in-game regression matrix**: Verify `use_dynamic_inventory = 0/1`, `stack_consumables_by_unit = 0/1` bidirectional save migration, LIFO trade with `Cancel` / `Reset` slot undo, `Alt+Tab` D3D device reset, live aspect-ratio change, all `11` locales, `can_stash_horses`, tri-state `disable_inventory_speed_penalty = 0/1/2`, opcodes `4000..4013`, `wse_inventory_status_bar_refresh` `param3 = is_battle_mode`, and `wse_inventory_window_closed`.
 
 ---
 
@@ -145,10 +145,10 @@ Execute these steps in order when targeting a new WSE2 PE64 binary:
 
 ### Group A — Retain & Merge Directly into WSE2 Source
 
-- Core logic, storage adapter & config: `src/core/inv_core_logic.{hpp,cpp}`, `src/core/storage_adapter.hpp`, `src/core/storage_{vanilla,dynamic}.cpp`, `src/core/config.{hpp,cpp}` (strip `#ifdef _WIN32` hook wrappers).
+- Core logic, storage adapter & config: `src/core/inv_core_logic.{hpp,cpp}`, `src/core/inv_vm_logic.cpp`, `src/core/storage_adapter.hpp`, `src/core/storage_{vanilla,dynamic}.cpp`, `src/core/config.{hpp,cpp}` (strip `#ifdef _WIN32` hook wrappers).
 - UI pure logic: `src/ui/{text_format,trade_ledger,compare_logic,session_model}.{hpp,cpp}`.
 - Atlas pipeline & assets: `src/ui/atlas_dx9.{hpp,cpp}`, `scripts/{atlas_common,build_atlas,build_icons_atlas,build_skin_atlas}.py`, `assets/icons/*.svg`.
-- Native RGL UI: `src/ui/rgl_utils.{hpp,cpp}` (switch `GamePtr` / `EngineNew` to native `rglString` and `new` / `delete`), `src/ui/tooltip_cmp.{hpp,cpp}`, `src/ui/list_{internal.hpp,build.cpp,widgets.cpp,text_mesh.cpp,render_pane.cpp,render.cpp,actions.cpp,input.cpp,window.{hpp,cpp}}` (fold into `mbInventoryWindow` methods).
+- Native RGL UI: `src/ui/rgl_utils.{hpp,cpp}` (switch `GamePtr` / `EngineNew` to native `rglString` and `new` / `delete`), `src/ui/tooltip_internal.hpp`, `src/ui/tooltip_{cmp.hpp,cmp.cpp,style.cpp}`, `src/ui/list_{theme.hpp,internal.hpp,build.cpp,build_center.cpp,widgets.cpp,text_mesh.cpp,render_pane.cpp,render.cpp,actions.cpp,session.cpp,input.cpp,input_center.cpp,window.{hpp,cpp}}` (fold into `mbInventoryWindow` methods).
 - Localization & host tests: `languages/*/inv_overhaul.csv` (`11` locales) and `tests/{test_inv_core,test_ui_session}.cpp`.
 
 ### Group B — Strip & Replace with Direct Engine Calls
@@ -156,6 +156,6 @@ Execute these steps in order when targeting a new WSE2 PE64 binary:
 - Proxy DLL loader: `src/core/{xinput_proxy.cpp,xinput1_3.def}` -> native `mbCoreGame::initialize` startup.
 - Runtime patching & RVA tables: `src/core/{hook.hpp,hook.cpp,x64_decode.hpp,rva.hpp}` and `tests/verify_prologues.py` -> delete.
 - Mirror ABI structs & logger: `src/core/{game_types.hpp,common.hpp,common.cpp}` -> upstream engine headers and logger.
-- Mid-stubs & dynamic detours: `src/core/{dyn_mid_stubs.cpp,dyn_hooks.hpp,dyn_hooks.cpp,dyn_hooks_internal.hpp,dyn_troop_hooks.cpp}` -> inline into `mbGame::saveTroops` / `loadTroops`, `mbParty::updateHour` / `calculateSpeed`, `mbTroop*`, `mbMission*`, and `mbInventoryWindow::open`.
+- Mid-stubs & dynamic detours: `src/core/{dyn_mid_stubs.cpp,dyn_hooks.hpp,dyn_hooks.cpp,dyn_hooks_internal.hpp,dyn_troop_hooks.cpp,dyn_game_hooks.cpp}` -> inline into `mbGame::saveTroops` / `loadTroops`, `mbParty::updateHour` / `calculateSpeed`, `mbTroop*`, `mbMission*`, and `mbInventoryWindow::open`.
 - VM dispatch hooks: `src/core/vm_opcodes.{hpp,cpp}` -> fold directly into native `mbStatement::execute` and `mbStatement::executeWSE` `switch` tables.
 - Standalone build & external hooks: `scripts/build.py` and external detours in `list_window.cpp` (`mbSlots::set`, `WSELuaManager::onSave` / `onLoadSave`, `mbLoadSaveWindow::frameMove`, `CD3DApplication::*`, `rglWindowManager::clear`) -> native build system and direct engine lifecycle calls.

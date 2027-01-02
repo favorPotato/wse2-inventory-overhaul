@@ -465,6 +465,9 @@ void RebuildSolidFramedBoxMeshes(RglWidget* wgt, float w, float h,
                 wgt->setMesh(1, brd);
                 wgt->meshesInUse()[1] = true;
             }
+        } else {
+            wgt->setMesh(1, nullptr);
+            wgt->meshesInUse()[1] = false;
         }
         if ((outerOutlineArgb & 0xFF000000U) != 0U) {
             const float oH = 0.0012f;
@@ -473,6 +476,9 @@ void RebuildSolidFramedBoxMeshes(RglWidget* wgt, float w, float h,
                 wgt->setMesh(2, out);
                 wgt->meshesInUse()[2] = true;
             }
+        } else {
+            wgt->setMesh(2, nullptr);
+            wgt->meshesInUse()[2] = false;
         }
     } else {
         if (RglMesh* fill = CreateSolidRectMesh(w, h, fillArgb)) {
@@ -484,6 +490,9 @@ void RebuildSolidFramedBoxMeshes(RglWidget* wgt, float w, float h,
                 wgt->setMesh(1, brd);
                 wgt->meshesInUse()[1] = true;
             }
+        } else {
+            wgt->setMesh(1, nullptr);
+            wgt->meshesInUse()[1] = false;
         }
         if ((outerOutlineArgb & 0xFF000000U) != 0U) {
             const float oH = 0.0012f;
@@ -492,6 +501,9 @@ void RebuildSolidFramedBoxMeshes(RglWidget* wgt, float w, float h,
                 wgt->setMesh(2, out);
                 wgt->meshesInUse()[2] = true;
             }
+        } else {
+            wgt->setMesh(2, nullptr);
+            wgt->meshesInUse()[2] = false;
         }
     }
 }

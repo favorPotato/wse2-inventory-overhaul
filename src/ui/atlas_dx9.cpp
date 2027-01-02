@@ -4,6 +4,7 @@
 #include "ui_icons_atlas.hpp"
 #include "ui_skin_atlas.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 
@@ -156,7 +157,7 @@ RglTexture* CreateEmbeddedRglTexture(int width, int height) {
     using TexCtorFn = RglTexture*(*)(void*);
     RglTexture* tex = GamePtr<TexCtorFn>(rva::rglTexture_ctor)(rawTex);
 
-    // Verified rglTexture offsets from phase2_rgl_abi_guide.md
+    // Verified rglTexture layout offsets
     *reinterpret_cast<uint32_t*>(rawTex + 0x58) = 0; // m_flags = 0 (bit28 onDemand = 0)
     *reinterpret_cast<int32_t*>(rawTex + 0x64)  = 0; // m_type = 0
     *reinterpret_cast<int32_t*>(rawTex + 0x68)  = 1; // m_numFrames = 1
@@ -263,8 +264,7 @@ std::string ResolveSkinShaderName(void* resMgr, const RglString* fontShaderName)
     }
     {
         ScopedRglString simpleName("simple_shader");
-        using TryGetShaderFn = void*(*)(void*, const RglString*);
-        if (GamePtr<TryGetShaderFn>(rva::rglResMgr_tryGetShader)(resMgr, &simpleName.get()) != nullptr) {
+        if (IsSuitableUiShader(resMgr, &simpleName.get())) {
             return "simple_shader";
         }
     }
@@ -283,6 +283,11 @@ RglMaterial* CreateDynamicMaterial(void* resMgr, const char* name, const RglStri
     *reinterpret_cast<uint32_t*>(matRaw + 0x58) = flags;
     BindMaterialTexture(mat, tex);
     return mat;
+}
+
+void ReleaseIconAtlasD3DTexture() {
+    ReleaseRglTextureD3D(g_atlasRglTexture);
+    ReleaseRglTextureD3D(g_skinRglTexture);
 }
 
 void RebuildAtlasTextures() {
@@ -353,11 +358,6 @@ bool InstallAtlasDeviceHooks() {
         &g_origReset3DEnvironment);
     g_deviceHooksDone = (okDel && okRes && okReset);
     return g_deviceHooksDone;
-}
-
-void ReleaseIconAtlasD3DTexture() {
-    ReleaseRglTextureD3D(g_atlasRglTexture);
-    ReleaseRglTextureD3D(g_skinRglTexture);
 }
 
 bool EnsureIconAtlasReady() {
@@ -568,10 +568,6 @@ RglMesh* CreateSolidRectMeshInternal(AtlasMatKind kind, float x, float y, float 
 
 } // namespace
 
-RglMesh* CreateIconQuadMesh(wse2_inv::assets::UiIcon icon, float width, float height, uint32_t argbColor) {
-    return CreateIconQuadMesh(icon, 0.0f, 0.0f, width, height, argbColor);
-}
-
 RglMesh* CreateIconQuadMesh(wse2_inv::assets::UiIcon icon, float x, float y, float width, float height, uint32_t argbColor) {
     if (width <= 0.0f || height <= 0.0f) return nullptr;
     RglMesh* mesh = AllocateAtlasMesh(AtlasMatKind::Icon);
@@ -592,11 +588,7 @@ RglMesh* CreateSolidRectMesh(float x, float y, float width, float height, uint32
 }
 
 RglMesh* CreateOverlaySolidRectMesh(float width, float height, uint32_t argbColor) {
-    return CreateOverlaySolidRectMesh(0.0f, 0.0f, width, height, argbColor);
-}
-
-RglMesh* CreateOverlaySolidRectMesh(float x, float y, float width, float height, uint32_t argbColor) {
-    return CreateSolidRectMeshInternal(AtlasMatKind::OverlayPanel, x, y, width, height, argbColor);
+    return CreateSolidRectMeshInternal(AtlasMatKind::OverlayPanel, 0.0f, 0.0f, width, height, argbColor);
 }
 
 RglMesh* CreateOpaqueDepthRectMesh(float x, float y, float width, float height, uint32_t argbColor) {
@@ -725,8 +717,8 @@ RglMesh* CreateSkinNineSliceMesh(UiSkinRegion region, float x, float y, float w,
 
     const float uSpan = region.u1 - region.u0;
     const float vSpan = region.v1 - region.v0;
-    const float du = uSpan * (region.borderPx / region.texW);
-    const float dv = vSpan * (region.borderPx / region.texH);
+    const float du = std::min(uSpan * 0.5f, uSpan * (region.borderPx / region.texW));
+    const float dv = std::min(vSpan * 0.5f, vSpan * (region.borderPx / region.texH));
 
     const float xs[4] = { x, x + bw, x + w - bw, x + w };
     const float ys[4] = { y, y + bh, y + h - bh, y + h };

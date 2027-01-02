@@ -29,6 +29,20 @@ ScopedRglString::~ScopedRglString() {
     }
 }
 
+ScopedRglOutString::~ScopedRglOutString() {
+    if (g_gameBase) {
+        using DtorFn = void(*)(RglString*);
+        GamePtr<DtorFn>(rva::rglString_dtor)(&m_str);
+    }
+}
+
+std::string ScopedRglOutString::toString() const {
+    if (m_str.m_buffer && m_str.m_length > 0) {
+        return std::string(m_str.m_buffer, static_cast<size_t>(m_str.m_length));
+    }
+    return {};
+}
+
 void* EngineNew(size_t bytes) {
     if (!g_gameBase) return nullptr;
     using Fn = void*(*)(size_t);
@@ -107,12 +121,10 @@ std::string FormatCurrencyNative(int32_t denars) {
     MbGame* game = GetGame();
     if (g_gameBase && game) {
         // Verified @ 0x10fd0e: mbGame::getCurrencyString(mbGame* g, uninit RglString* out, int amount) -> returns out
-        RglString out{};
+        ScopedRglOutString out;
         using Fn = RglString*(*)(MbGame*, RglString*, int32_t);
-        RglString* res = GamePtr<Fn>(rva::mbGame_getCurrencyString)(game, &out, denars);
+        RglString* res = GamePtr<Fn>(rva::mbGame_getCurrencyString)(game, out.out(), denars);
         std::string text = (res && res->c_str()[0] != '\0') ? std::string(res->c_str()) : std::string();
-        using DtorFn = void(*)(RglString*);
-        GamePtr<DtorFn>(rva::rglString_dtor)(&out);
         if (!text.empty()) {
             return text;
         }
@@ -123,12 +135,10 @@ std::string FormatCurrencyNative(int32_t denars) {
 std::string GetItemDisplayName(const MbItem& item) {
     if (!g_gameBase || !item.isValid()) return std::string();
     // mbItem::getName(const mbItem*, uninit RglString* out, bool isPlural) -> returns out
-    RglString out{};
+    ScopedRglOutString out;
     using GetNameFn = RglString*(*)(const MbItem*, RglString*, bool);
-    RglString* res = GamePtr<GetNameFn>(rva::mbItem_getName)(&item, &out, false);
+    RglString* res = GamePtr<GetNameFn>(rva::mbItem_getName)(&item, out.out(), false);
     std::string text = (res && res->c_str()[0] != '\0') ? std::string(res->c_str()) : std::string();
-    using DtorFn = void(*)(RglString*);
-    GamePtr<DtorFn>(rva::rglString_dtor)(&out);
     if (!text.empty()) {
         return text;
     }
@@ -165,42 +175,8 @@ float GetAspectComp() {
     return std::clamp(comp, 0.50f, 1.25f);
 }
 
-bool IsCjkIdeographAt(const std::string& s, size_t pos) {
-    if (pos + 2U >= s.size()) return false;
-    const unsigned char b0 = static_cast<unsigned char>(s[pos]);
-    const unsigned char b1 = static_cast<unsigned char>(s[pos + 1U]);
-    const unsigned char b2 = static_cast<unsigned char>(s[pos + 2U]);
-    if ((b1 & 0xC0U) != 0x80U || (b2 & 0xC0U) != 0x80U) return false;
-    // CJK Unified Ideographs + Extension A: U+3400..U+9FFF (E3 90 80 .. E9 BF BF)
-    if (b0 >= 0xE4U && b0 <= 0xE9U) return true;
-    if (b0 == 0xE3U && b1 >= 0x90U) return true;
-    return false;
-}
-
-bool ContainsCjkIdeograph(const std::string& s) {
-    for (size_t i = 0; i < s.size(); ++i) {
-        if (IsCjkIdeographAt(s, i)) return true;
-    }
-    return false;
-}
-
-std::string TrimTrailingSpaces(std::string s) {
-    while (!s.empty()) {
-        const char back = s.back();
-        if (back == ' ' || back == '\t' || back == '\r' || back == '\n') {
-            s.pop_back();
-            continue;
-        }
-        if (s.size() >= 3U &&
-            static_cast<unsigned char>(s[s.size() - 3U]) == 0xE3U &&
-            static_cast<unsigned char>(s[s.size() - 2U]) == 0x80U &&
-            static_cast<unsigned char>(s[s.size() - 1U]) == 0x80U) {
-            s.resize(s.size() - 3U);
-            continue;
-        }
-        break;
-    }
-    return s;
+bool IsCjkUi() {
+    return ContainsCjkIdeograph(LocText("ui_inv_cat_all", "All"));
 }
 
 } // namespace wse2inv

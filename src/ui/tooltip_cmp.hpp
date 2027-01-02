@@ -31,17 +31,11 @@ struct HoverTooltipContext {
 void SetHoverTooltipContext(const HoverTooltipContext& ctx);
 void ClearHoverTooltipContext();
 
-// Builds an ItemCompareSpec from a live engine MbItem (applying modifier bonuses).
-ItemCompareSpec BuildLiveItemCompareSpec(const MbItem& item);
-
 // Installs mbInventoryWindow::showItemTooltip (0x10b570) comparison hook.
 bool InstallTooltipCompareHook();
 
 // Clears the global single-instance native tooltip (rglWindowManager::setTooltipMesh(nullptr, true)).
 void ClearNativeTooltip();
-
-// Raises m_tooltipFrameMesh vertex alpha and darkens backdrop color to eliminate bleed-through.
-void ApplyOpaqueTooltipBackdrop();
 
 // Restores native tooltip frame vertices/colors when leaving the list inventory window.
 void RestoreNativeTooltipStyle();
@@ -64,18 +58,12 @@ void InvokeEnhancedItemTooltip(MbInventoryWindow* win,
 // Trims trailing whitespace and adds readable CJK/ASCII boundary spacing.
 std::string NormalizeTooltipText(std::string s);
 
-// Helper to append a single tooltip line respecting the 80-line hard cap.
-void AppendNativeTooltipLine(const char* text, float scale, uint32_t argbColor, bool centered = true);
-
 // Renders an immediate (0ms) dark-walnut/gold single-line tooltip positioned near cursorPos.
 void ShowSingleLineStyledTooltip(const char* text, const RglVector2& cursorPos, uint32_t argbColor = 0U);
 
 // Renders an immediate (0ms) dark-walnut/gold multi-line tooltip with multiple sections
 // separated by visual spacer lines (lines inside each section split on '\n' or '^').
 void ShowMultiLineStyledTooltip(const std::vector<std::string>& sections,
-                                const RglVector2& cursorPos);
-void ShowMultiLineStyledTooltip(const std::string& section1,
-                                const std::string& section2,
                                 const RglVector2& cursorPos);
 
 } // namespace wse2inv

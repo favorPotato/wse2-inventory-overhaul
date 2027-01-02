@@ -103,7 +103,7 @@ int32_t FindCompareTargetSlot(const ItemCompareSpec& hoverSpec,
         return selectedWeaponSlot;
     }
 
-    // Priority 2: first slot in 0..3 matching exact improved Tacheng subclass
+    // Priority 2: first slot in 0..3 matching exact weapon/equipment subclass
     for (int32_t s = 0; s <= 3; ++s) {
         if (equipped[s].isValid() && AreWeaponsSameSubClass(hoverSpec, equipped[s])) {
             return s;

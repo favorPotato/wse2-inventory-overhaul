@@ -199,7 +199,7 @@ void ItemLockSet::deserializeText(const std::string& content) {
         const char* idStart = line.c_str() + start;
         char* end1 = nullptr;
         errno = 0;
-        const long id = std::strtol(idStart, &end1, 10);
+        const long long id = std::strtoll(idStart, &end1, 10);
         if (end1 == idStart || errno == ERANGE || id < 0 || id > INT32_MAX) continue;
         while (*end1 == ' ' || *end1 == '\t') ++end1;
         if (end1 != line.c_str() + colon) continue;
@@ -208,7 +208,7 @@ void ItemLockSet::deserializeText(const std::string& content) {
         while (*imodStart == ' ' || *imodStart == '\t') ++imodStart;
         char* end2 = nullptr;
         errno = 0;
-        const long imod = std::strtol(imodStart, &end2, 10);
+        const long long imod = std::strtoll(imodStart, &end2, 10);
         if (end2 == imodStart || errno == ERANGE || imod < 0 || imod >= kImodMaxCount) continue;
         while (*end2 == ' ' || *end2 == '\t' || *end2 == '\r') ++end2;
         if (*end2 != '\0' && *end2 != '#' && *end2 != ';') continue;
@@ -509,8 +509,18 @@ std::vector<VisualItemRow> FilterAndSortRows(const std::vector<VisualItemRow>& r
                 if (a.quantity != b.quantity) cmpVal = (a.quantity < b.quantity) ? -1 : 1;
                 break;
             case UiSortKey::Weight: {
-                const float diff = a.unitWeight - b.unitWeight;
-                if (std::fabs(diff) > 1e-4f) cmpVal = (diff < 0.0f) ? -1 : 1;
+                auto quantizeWeight = [](float w) -> long long {
+                    if (!std::isfinite(w)) {
+                        return std::isnan(w) ? LLONG_MIN : (w < 0.0f ? (LLONG_MIN + 1) : LLONG_MAX);
+                    }
+                    const double scaled = static_cast<double>(w) * 10000.0;
+                    if (scaled >= static_cast<double>(LLONG_MAX)) return LLONG_MAX;
+                    if (scaled <= static_cast<double>(LLONG_MIN + 1)) return LLONG_MIN + 1;
+                    return std::llround(scaled);
+                };
+                const long long wa = quantizeWeight(a.unitWeight);
+                const long long wb = quantizeWeight(b.unitWeight);
+                if (wa != wb) cmpVal = (wa < wb) ? -1 : 1;
                 break;
             }
             case UiSortKey::Name:

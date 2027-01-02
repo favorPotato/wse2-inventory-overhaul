@@ -5,6 +5,7 @@
 #include <string>
 
 #include "core/common.hpp"
+#include "ui/text_format.hpp"
 
 namespace wse2inv {
 
@@ -18,6 +19,22 @@ public:
     ScopedRglString& operator=(const ScopedRglString&) = delete;
 
     RglString& get() { return m_str; }
+
+private:
+    RglString m_str{};
+};
+
+// Engine-heap-safe RAII owner for an out-parameter RglString populated by engine calls.
+class ScopedRglOutString {
+public:
+    ScopedRglOutString() = default;
+    ~ScopedRglOutString();
+
+    ScopedRglOutString(const ScopedRglOutString&) = delete;
+    ScopedRglOutString& operator=(const ScopedRglOutString&) = delete;
+
+    RglString* out() { return &m_str; }
+    std::string toString() const;
 
 private:
     RglString m_str{};
@@ -41,8 +58,6 @@ std::string GetItemDisplayName(const MbItem& item);
 std::string GetDynamicSkillName(int32_t skillIdx, const char* enFallback);
 std::string CapitalizeFirstAscii(std::string s);
 float       GetAspectComp();
-bool        IsCjkIdeographAt(const std::string& s, size_t pos);
-bool        ContainsCjkIdeograph(const std::string& s);
-std::string TrimTrailingSpaces(std::string s);
+bool        IsCjkUi();
 
 } // namespace wse2inv

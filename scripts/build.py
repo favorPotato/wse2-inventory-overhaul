@@ -50,13 +50,17 @@ SOURCES: list[str] = [
     "src/ui/rgl_utils.cpp",
     "src/ui/atlas_dx9.cpp",
     "src/ui/tooltip_cmp.cpp",
+    "src/ui/tooltip_style.cpp",
     "src/ui/list_text_mesh.cpp",
     "src/ui/list_widgets.cpp",
     "src/ui/list_actions.cpp",
+    "src/ui/list_session.cpp",
     "src/ui/list_build.cpp",
+    "src/ui/list_build_center.cpp",
     "src/ui/list_render_pane.cpp",
     "src/ui/list_render.cpp",
     "src/ui/list_input.cpp",
+    "src/ui/list_input_center.cpp",
     "src/ui/list_window.cpp",
 ]
 

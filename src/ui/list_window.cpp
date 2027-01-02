@@ -7,7 +7,6 @@
 #include "ui/tooltip_cmp.hpp"
 
 #include <cmath>
-#include <cstdio>
 #include <memory>
 #include <string>
 
@@ -153,6 +152,88 @@ void HookUpdateItemAction(MbInventoryWindow* win, MbItem* item, int32_t gridType
     }
 }
 
+void HandleViewportResize(ListWindowState& st, MbInventoryWindow* win) {
+    const int32_t curW = *GamePtr<const int32_t*>(rva::g_screenWidth);
+    const int32_t curH = *GamePtr<const int32_t*>(rva::g_screenHeight);
+    const float curAspect = GetAspectComp();
+    const bool sizeChanged   = (st.prevScreenW != 0 && (st.prevScreenW != curW || st.prevScreenH != curH));
+    const bool aspectChanged = (st.prevAspectComp > 0.0f && std::fabs(curAspect - st.prevAspectComp) > 0.0005f);
+    if (!sizeChanged && !aspectChanged) return;
+
+    auto resizeCharPreview = [&]() {
+        const int32_t matNo = *GamePtr<const int32_t*>(rva::g_tableauCharMatNo);
+        using ResizeCharFn = void(*)(MbInventoryWindow*, RglWidget**, int32_t);
+        auto resizeFn = GamePtr<ResizeCharFn>(rva::mbInventoryWindow_resizeCharImg);
+        if (win->charButtonWidget(0)) {
+            resizeFn(win, &win->charButtonWidget(0), matNo);
+        }
+        if (win->charButtonWidget(1)) {
+            resizeFn(win, &win->charButtonWidget(1), matNo);
+        }
+    };
+
+    if (aspectChanged) {
+        struct SavedDrawerState {
+            bool     visible             = false;
+            uint64_t key64               = 0;
+            bool     isIncoming          = false;
+            int32_t  slotIdx             = -1;
+            int32_t  insertBeforeSlotIdx = -1;
+            int32_t  curQty              = 1;
+        };
+        const bool savedDropOpen = st.dropdownOpen;
+        const bool savedHelpOpen = st.helpOpen;
+        const SavedDrawerState savedLeftDrawer{
+            st.leftPane.drawer.visible, st.leftPane.drawer.targetKey64,
+            st.leftPane.drawer.targetIsIncoming, st.leftPane.drawer.targetSlotIdx,
+            st.leftPane.drawer.insertBeforeSlotIdx, st.leftPane.drawer.curQty};
+        const SavedDrawerState savedRightDrawer{
+            st.rightPane.drawer.visible, st.rightPane.drawer.targetKey64,
+            st.rightPane.drawer.targetIsIncoming, st.rightPane.drawer.targetSlotIdx,
+            st.rightPane.drawer.insertBeforeSlotIdx, st.rightPane.drawer.curQty};
+
+        DestroyCustomListUiWidgets(st, win);
+        if (sizeChanged) {
+            resizeCharPreview();
+        }
+        EnsureListUiConstructed(st, win);
+
+        if (!st.leftPane.searchText.empty() && st.leftPane.searchBox) {
+            SetWidgetTextSafe(st.leftPane.searchBox, st.leftPane.searchText);
+        }
+        if (!st.rightPane.searchText.empty() && st.rightPane.searchBox) {
+            SetWidgetTextSafe(st.rightPane.searchBox, st.rightPane.searchText);
+        }
+        auto restoreDrawer = [&](PaneState& pane, const SavedDrawerState& sd) {
+            if (!sd.visible) return;
+            if (const VisualItemRow* r = FindRowByKey(pane, sd.key64, sd.isIncoming, sd.slotIdx)) {
+                OpenStackedBatchDrawer(st, win, pane, *r, sd.insertBeforeSlotIdx);
+                if (pane.drawer.visible) {
+                    pane.drawer.curQty = ClampDrawerQuantity(sd.curQty, pane.drawer.maxQty);
+                    SyncDrawerNumBoxAndSlider(pane.drawer);
+                }
+            }
+        };
+        restoreDrawer(st.leftPane, savedLeftDrawer);
+        restoreDrawer(st.rightPane, savedRightDrawer);
+        if (savedDropOpen && !st.isBattleMode) {
+            st.dropdownOpen = true;
+        }
+        if (savedHelpOpen) {
+            SetHelpPopoverVisible(st, true);
+        }
+        RefreshAllListUi(st, win);
+        RefreshCenterCharacterImage(st, win, st.centerTroopNo);
+    } else {
+        resizeCharPreview();
+        st.lastScaledCharMesh = nullptr;
+        PositionCenterCharacterPreview(st, win);
+    }
+    st.prevScreenW    = curW;
+    st.prevScreenH    = curH;
+    st.prevAspectComp = curAspect;
+}
+
 void HookFrameMove(MbInventoryWindow* win, float dt) {
     if (!g_config.use_list_inventory || !win) {
         if (g_origFrameMove) g_origFrameMove(win, dt);
@@ -166,85 +247,7 @@ void HookFrameMove(MbInventoryWindow* win, float dt) {
     if (!st.uiBuilt) return;
 
     // 1. Resolution / aspect-ratio change check -> resize 3D preview and rebuild custom UI on aspect change
-    const int32_t curW = *GamePtr<const int32_t*>(rva::g_screenWidth);
-    const int32_t curH = *GamePtr<const int32_t*>(rva::g_screenHeight);
-    const float curAspect = GetAspectComp();
-    const bool sizeChanged   = (st.prevScreenW != 0 && (st.prevScreenW != curW || st.prevScreenH != curH));
-    const bool aspectChanged = (st.prevAspectComp > 0.0f && std::fabs(curAspect - st.prevAspectComp) > 0.0005f);
-    if (sizeChanged || aspectChanged) {
-        auto resizeCharPreview = [&]() {
-            const int32_t matNo = *GamePtr<const int32_t*>(rva::g_tableauCharMatNo);
-            using ResizeCharFn = void(*)(MbInventoryWindow*, RglWidget**, int32_t);
-            auto resizeFn = GamePtr<ResizeCharFn>(rva::mbInventoryWindow_resizeCharImg);
-            if (win->charButtonWidget(0)) {
-                resizeFn(win, &win->charButtonWidget(0), matNo);
-            }
-            if (win->charButtonWidget(1)) {
-                resizeFn(win, &win->charButtonWidget(1), matNo);
-            }
-        };
-
-        if (aspectChanged) {
-            struct SavedDrawerState {
-                bool     visible             = false;
-                uint64_t key64               = 0;
-                bool     isIncoming          = false;
-                int32_t  slotIdx             = -1;
-                int32_t  insertBeforeSlotIdx = -1;
-                int32_t  curQty              = 1;
-            };
-            const bool savedDropOpen = st.dropdownOpen;
-            const bool savedHelpOpen = st.helpOpen;
-            const SavedDrawerState savedLeftDrawer{
-                st.leftPane.drawer.visible, st.leftPane.drawer.targetKey64,
-                st.leftPane.drawer.targetIsIncoming, st.leftPane.drawer.targetSlotIdx,
-                st.leftPane.drawer.insertBeforeSlotIdx, st.leftPane.drawer.curQty};
-            const SavedDrawerState savedRightDrawer{
-                st.rightPane.drawer.visible, st.rightPane.drawer.targetKey64,
-                st.rightPane.drawer.targetIsIncoming, st.rightPane.drawer.targetSlotIdx,
-                st.rightPane.drawer.insertBeforeSlotIdx, st.rightPane.drawer.curQty};
-
-            DestroyCustomListUiWidgets(st, win);
-            if (sizeChanged) {
-                resizeCharPreview();
-            }
-            EnsureListUiConstructed(st, win);
-
-            if (!st.leftPane.searchText.empty() && st.leftPane.searchBox) {
-                SetWidgetTextSafe(st.leftPane.searchBox, st.leftPane.searchText);
-            }
-            if (!st.rightPane.searchText.empty() && st.rightPane.searchBox) {
-                SetWidgetTextSafe(st.rightPane.searchBox, st.rightPane.searchText);
-            }
-            auto restoreDrawer = [&](PaneState& pane, const SavedDrawerState& sd) {
-                if (!sd.visible) return;
-                if (const VisualItemRow* r = FindRowByKey(pane, sd.key64, sd.isIncoming, sd.slotIdx)) {
-                    OpenStackedBatchDrawer(st, win, pane, *r, sd.insertBeforeSlotIdx);
-                    if (pane.drawer.visible) {
-                        pane.drawer.curQty = ClampDrawerQuantity(sd.curQty, pane.drawer.maxQty);
-                        SyncDrawerNumBoxAndSlider(pane.drawer);
-                    }
-                }
-            };
-            restoreDrawer(st.leftPane, savedLeftDrawer);
-            restoreDrawer(st.rightPane, savedRightDrawer);
-            if (savedDropOpen && !st.isBattleMode) {
-                st.dropdownOpen = true;
-            }
-            if (savedHelpOpen) {
-                SetHelpPopoverVisible(st, true);
-            }
-            RefreshAllListUi(st, win);
-            RefreshCenterCharacterImage(st, win, st.centerTroopNo);
-        } else {
-            resizeCharPreview();
-            st.lastScaledCharMesh = nullptr;
-            PositionCenterCharacterPreview(st, win);
-        }
-        st.prevScreenW    = curW;
-        st.prevScreenH    = curH;
-        st.prevAspectComp = curAspect;
-    }
+    HandleViewportResize(st, win);
 
     // 2. Clear previous frame item tooltip BEFORE rglWindowManager::update
     if (st.hadItemTooltip) {
@@ -380,6 +383,7 @@ void HookWindowManagerClear(RglWindowManager* wm) {
         centerTroopNo = g_ui->centerTroopNo;
         originalMode  = g_ui->originalMode;
         leftTroopNo   = g_ui->leftPane.troopNo;
+        BlurAllCustomTextBoxes(*g_ui);
         g_ui->windowOpen = false;
         g_ui->clearWidgetsOnly();
         g_ui->clearSessionBuffers();
@@ -387,9 +391,6 @@ void HookWindowManagerClear(RglWindowManager* wm) {
         RestoreNativeTooltipStyle();
         SetInventoryLeftTitleOverride("");
         SetInventoryLeftOrderedSlotsOverride(false);
-        g_ui->leftOrderedSlots         = false;
-        g_ui->leftPane.orderedSlotMode = false;
-        g_ui->leftPane.troopNo         = -1;
     }
     if (g_origWmClear) {
         g_origWmClear(wm);
@@ -452,6 +453,7 @@ void ListWindowState::clearWidgetsOnly() {
     uiBuilt                = false;
     dropdownOpen           = false;
     helpOpen               = false;
+    builtHelpOrderedSlots  = false;
     lastHelpBtnVisual      = -1;
     leftFooterHintKind     = 0;
     lastDropBtnState       = -1;
@@ -576,9 +578,6 @@ void OnListGameUnloaded() {
         g_ui->windowOpen = false;
         g_ui->clearWidgetsOnly();
         g_ui->clearSessionBuffers();
-        g_ui->leftOrderedSlots         = false;
-        g_ui->leftPane.orderedSlotMode = false;
-        g_ui->leftPane.troopNo         = -1;
         g_ui->lockSet.clear();
         g_ui->scriptCanSwitch    = -2;
         g_ui->scriptStatusBar    = -2;
@@ -686,6 +685,7 @@ void OnListWindowAfterOpen(MbInventoryWindow* win) {
     CaptureSessionSnapshots(st);
     st.windowOpen = true;
     HideVanillaInventoryGrids(win);
+    const bool wasBuilt = st.uiBuilt;
     EnsureListUiConstructed(st, win);
 
     MbGame* game = GetGame();
@@ -695,7 +695,9 @@ void OnListWindowAfterOpen(MbInventoryWindow* win) {
         PositionCenterCharacterPreview(st, win);
     }
     HideVanillaChromeAndLabels(win);
-    RefreshAllListUi(st, win);
+    if (wasBuilt || !st.uiBuilt) {
+        RefreshAllListUi(st, win);
+    }
 }
 
 bool IsListInventoryWindowOpen() {

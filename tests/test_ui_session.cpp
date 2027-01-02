@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -260,7 +261,7 @@ int TestLockPersistenceAndBatchSkip() {
     bounds.setLocked(10, 0, false);
     CHECK(bounds.size() == 1 && !bounds.isLocked(10, 0) && bounds.isLocked(10, 42));
 
-    // Malformed lines, comments, CRLF, INT32_MAX overflow, negative/OOB imod, and trailing junk
+    // Malformed lines, comments, CRLF, INT32_MAX overflow (32-bit/64-bit portable), negative/OOB imod, and trailing junk
     ItemLockSet parsed;
     parsed.deserializeText(
         "# comment line\r\n"
@@ -275,6 +276,9 @@ int TestLockPersistenceAndBatchSkip() {
         "10:43\r\n"
         "10:255\r\n"
         "2147483648:0\r\n"
+        "4294967296:0\r\n"
+        "9223372036854775807:0\r\n"
+        "99999999999999999999:0\r\n"
         "2147483647:42\r\n"
         "nocolon\r\n");
     CHECK(parsed.size() == 3);
@@ -1347,6 +1351,39 @@ int TestResolveChestDisplayTitle() {
     return 0;
 }
 
+int TestWeightSortStrictWeakOrdering() {
+    // Close fractional weights within 1e-4f must still preserve strict weak ordering
+    // (transitivity) even when itemIds decrease, and NaN/Inf weights must not cause UB.
+    const float kNaN = std::numeric_limits<float>::quiet_NaN();
+    const float kInf = std::numeric_limits<float>::infinity();
+    std::vector<RawVisualInputEntry> raw = {
+        {0, 3, 0, 1, kItemTypeGoods, 0, 10, -1, 1.00000f, false, 0, "A", "A", 1.0f},
+        {1, 2, 0, 1, kItemTypeGoods, 0, 10, -1, 1.00008f, false, 0, "B", "B", 1.0f},
+        {2, 1, 0, 1, kItemTypeGoods, 0, 10, -1, 1.00016f, false, 0, "C", "C", 1.0f},
+        {3, 4, 0, 1, kItemTypeGoods, 0, 10, -1, kNaN,     false, 0, "D", "D", 1.0f},
+        {4, 5, 0, 1, kItemTypeGoods, 0, 10, -1, kInf,     false, 0, "E", "E", 1.0f},
+    };
+    const auto rows = BuildVisualRows(raw, nullptr);
+    const auto asc = FilterAndSortRows(rows, UiCategory::All, "", UiSortKey::Weight, true);
+    CHECK(asc.size() == 5);
+    CHECK(asc[0].itemId == 4); // NaN quantized to LLONG_MIN
+    CHECK(asc[1].itemId == 3); // 1.00000 -> 10000
+    CHECK(asc[2].itemId == 2); // 1.00008 -> 10001
+    CHECK(asc[3].itemId == 1); // 1.00016 -> 10002
+    CHECK(asc[4].itemId == 5); // +Inf -> LLONG_MAX
+
+    const auto desc = FilterAndSortRows(rows, UiCategory::All, "", UiSortKey::Weight, false);
+    CHECK(desc.size() == 5);
+    CHECK(desc[0].itemId == 5);
+    CHECK(desc[1].itemId == 1);
+    CHECK(desc[2].itemId == 2);
+    CHECK(desc[3].itemId == 3);
+    CHECK(desc[4].itemId == 4);
+
+    ++g_passed;
+    return 0;
+}
+
 } // namespace
 
 int main() {
@@ -1369,6 +1406,7 @@ int main() {
     if (TestOrderedSlotModeBuildFilterAndScroll() != 0) return 1;
     if (TestUnitConsumableTooltipRewriting() != 0) return 1;
     if (TestResolveChestDisplayTitle() != 0) return 1;
+    if (TestWeightSortStrictWeakOrdering() != 0) return 1;
 
     std::printf("[test_ui_session] All %d UI session model test suites PASSED!\n", g_passed);
     return 0;

@@ -7,232 +7,13 @@
 
 #include "core/common.hpp"
 #include "core/storage_adapter.hpp"
+#include "ui/list_theme.hpp"
 #include "ui/rgl_utils.hpp"
 #include "ui/atlas_dx9.hpp"
 #include "ui/session_model.hpp"
 #include "ui/trade_ledger.hpp"
 
 namespace wse2inv::list_ui {
-
-// ===========================================================================
-// Layout Geometry, Z-Layers, Palette & Shared Tables
-// ===========================================================================
-
-inline constexpr int32_t kViewportRows       = 8;
-inline constexpr int32_t kNumCategories      = 5;
-inline constexpr int32_t kNumStatCells       = 10;
-inline constexpr int32_t kMaxHelpLines       = 15;
-inline constexpr int32_t kMaxHelpDividers    = 3;
-inline constexpr int32_t kDropdownMaxVisible = 15;
-
-inline constexpr float kRarityBorderH        = 0.0028f;
-inline constexpr float kDropRowStep          = 0.032f;
-inline constexpr float kDropRowH             = 0.030f;
-inline constexpr float kDropTopPad           = 0.008f;
-inline constexpr float kDropBotPad           = 0.010f;
-
-// Fullscreen 3-column prototype layout (33% / 31% / 33%, y=0.007..0.743)
-inline constexpr float kWinTopY              = 0.743f;
-inline constexpr float kWinBotY              = 0.007f;
-inline constexpr float kWinH                 = kWinTopY - kWinBotY; // 0.736f
-
-inline constexpr float kOuterPad             = 0.008f;
-inline constexpr float kSidePaneW            = 0.330f;
-inline constexpr float kPaneGap              = 0.007f;
-inline constexpr float kLeftPaneX            = kOuterPad;                          // 0.008f
-inline constexpr float kCenterX              = kLeftPaneX + kSidePaneW + kPaneGap; // 0.345f
-inline constexpr float kCenterW              = 0.310f;
-inline constexpr float kRightPaneX           = kCenterX + kCenterW + kPaneGap;     // 0.662f
-inline constexpr float kCenterInnerPad       = 0.012f;
-
-inline constexpr float kHeaderY              = 0.702f;
-inline constexpr float kHeaderH              = 0.032f;
-inline constexpr float kTabY                 = 0.672f;
-inline constexpr float kTabH                 = 0.027f;
-inline constexpr float kSearchY              = 0.644f;
-inline constexpr float kSearchH              = 0.025f;
-inline constexpr float kColHeadY             = 0.621f;
-inline constexpr float kColHeadH             = 0.020f;
-inline constexpr float kListTopY             = 0.619f;
-inline constexpr float kListBotY             = 0.049f;
-inline constexpr float kListH                = kListTopY - kListBotY; // 0.570f
-inline constexpr float kRowStep              = kListH / static_cast<float>(kViewportRows); // 0.07125f
-inline constexpr float kRowH                 = 0.0694f;
-inline constexpr float kThumbH               = 0.0650f;
-inline constexpr float kFooterY              = 0.015f;
-inline constexpr float kFooterH              = 0.031f;
-
-inline constexpr float kDrawerH              = 0.044f;
-inline constexpr float kDrawerPadX           = 0.006f;
-inline constexpr float kDrawerGap            = 0.004f;
-inline constexpr float kDrawerStepBtnW       = 0.022f;
-inline constexpr float kDrawerStepBtnH       = 0.024f;
-inline constexpr float kDrawerSliderW        = 0.094f;
-inline constexpr float kDrawerSliderH        = 0.024f;
-inline constexpr float kDrawerNumW           = 0.048f;
-inline constexpr float kDrawerCtrlH          = 0.026f;
-inline constexpr float kIncomingGapH         = 0.016f;
-inline constexpr float kDragDeadzonePx       = 6.0f;
-inline constexpr float kDragGhostH           = 0.068f;
-
-// Center paperdoll layout (trade vs non-trade vertical allocation)
-inline constexpr float kPaperTopY            = 0.692f;
-inline constexpr float kActionBtnHTrade      = 0.039f;
-inline constexpr float kActionBtnHNormal     = 0.041f;
-inline constexpr float kTradeBarY            = 0.060f;
-inline constexpr float kTradeBarH            = 0.031f;
-inline constexpr float kStatBandYTrade       = 0.100f;
-inline constexpr float kStatBandYNormal      = 0.066f;
-inline constexpr float kEquipSlotHTrade      = 0.095f;
-inline constexpr float kEquipSlotHNormal     = 0.099f;
-inline constexpr float kPaperBotYTrade       = 0.205f;
-inline constexpr float kPaperBotYNormal      = 0.175f;
-
-inline constexpr float kArmorStatIconH       = 0.0180f;
-inline constexpr float kSkillStatIconH       = 0.0155f;
-
-// Positive zOffset layers (UI ortho camera at Z=+400 looking toward -Z; larger Z is closer)
-inline constexpr float kZLockBadge           = 4.0f;
-inline constexpr float kZThumbIcon           = 8.0f;
-inline constexpr float kZEdgeScrollbar       = 10.0f;
-inline constexpr float kZEquipSlot           = 45.0f;
-inline constexpr float kZCharPreview         = 50.0f;
-inline constexpr float kZEquipOverlay        = 55.0f;
-inline constexpr float kZDrawerBg            = 20.0f;
-inline constexpr float kZDrawerChild         = 22.0f;
-inline constexpr float kZDropBg              = 24.0f;
-inline constexpr float kZDropChild           = 26.0f;
-inline constexpr float kZHelpBg              = 28.0f;
-inline constexpr float kZHelpChild           = 30.0f;
-inline constexpr float kZDragHighlight       = 65.0f;
-inline constexpr float kZDragGhost           = 75.0f;
-
-// Warm medieval parchment & dark walnut prototype palette
-inline constexpr uint32_t kColorInkDark           = 0xFF23160CU;
-inline constexpr uint32_t kColorInkSubtle         = 0xFF42301EU;
-inline constexpr uint32_t kColorColHdrIdle        = 0xFF543E29U;
-inline constexpr uint32_t kColorInkMuted          = 0xFF634C36U;
-inline constexpr uint32_t kColorInkLight          = 0xFFF3DFB5U;
-inline constexpr uint32_t kColorLockedDot         = 0xFF9A6B1EU;
-inline constexpr uint32_t kColorBtnInk            = 0xFF26170BU;
-inline constexpr uint32_t kColorBtnDisabledInk    = 0x886A543AU;
-inline constexpr uint32_t kColorBtnDisabledText   = 0xFF6A543AU;
-inline constexpr uint32_t kColorDoneInk           = 0xFF1F1207U;
-inline constexpr uint32_t kColorCancelInk         = 0xFFFFF2E8U;
-inline constexpr uint32_t kColorStatInk           = 0xFF23160CU;
-inline constexpr uint32_t kColorBrightRed         = 0xFFB82018U;
-inline constexpr uint32_t kColorPayCrimson        = 0xFF9E1F18U;
-inline constexpr uint32_t kColorRecvForest        = 0xFF1F6B28U;
-inline constexpr uint32_t kColorDisabledGray      = 0xFF8A7A68U;
-
-// Bevel button tint colors (multiplied against neutral white/gray kSkinBevelButton9Slice)
-inline constexpr uint32_t kTintTabActive          = 0xFF4B3119U;
-inline constexpr uint32_t kTintTabActiveHover     = 0xFF5E3F22U;
-inline constexpr uint32_t kTintTabInactive        = 0xFFCBB38AU;
-inline constexpr uint32_t kTintTabHover           = 0xFFDCC69FU;
-inline constexpr uint32_t kTintTabDown            = 0xFFB49667U;
-inline constexpr uint32_t kTintBtnWarm            = 0xFFD4BC92U;
-inline constexpr uint32_t kTintBtnWarmHover       = 0xFFE2CCA5U;
-inline constexpr uint32_t kTintBtnWarmDown        = 0xFFC0A474U;
-inline constexpr uint32_t kTintDropBtnOpen        = 0xFFE3C892U;
-inline constexpr uint32_t kTintDropBtnOpenHover   = 0xFFECD5A6U;
-inline constexpr uint32_t kTintBtnDisabled        = 0x99B9A582U;
-inline constexpr uint32_t kTintHelpActive         = 0xFF4B3119U;
-inline constexpr uint32_t kTintHelpActiveHover    = 0xFF5E3F22U;
-inline constexpr uint32_t kColorHelpBadgeFill     = 0xFFB83022U;
-inline constexpr uint32_t kColorHelpBadgeBorder   = 0xFFF4DCB0U;
-inline constexpr uint32_t kTintCancelRed          = 0xFF84241DU;
-inline constexpr uint32_t kTintCancelHover        = 0xFF9C2E25U;
-inline constexpr uint32_t kTintCancelDown         = 0xFF661A14U;
-inline constexpr uint32_t kTintDoneGold           = 0xFFC89B54U;
-inline constexpr uint32_t kTintDoneHover          = 0xFFD9AE66U;
-inline constexpr uint32_t kTintDoneDown           = 0xFFA87D3AU;
-
-// Prototype surface glazes, headers, footers, scrollbars & popups
-inline constexpr uint32_t kColorRowEvenGlaze      = 0x16916C3FU;
-inline constexpr uint32_t kColorRowOddGlaze       = 0x00000000U;
-inline constexpr uint32_t kColorRowHover          = 0x46B88434U;
-inline constexpr uint32_t kColorRowSelected       = 0x52AD782CU;
-inline constexpr uint32_t kColorRowDivider        = 0x48694A29U;
-inline constexpr uint32_t kColorIncomingRowBg     = 0x26C89232U;
-inline constexpr uint32_t kColorIncomingAccentBar = 0xFFD9A441U;
-inline constexpr uint32_t kColorIncomingDivDark   = 0xB83D2614U;
-inline constexpr uint32_t kColorIncomingDivGold   = 0xCCD8A64AU;
-inline constexpr uint32_t kColorDrawerNumBg       = 0xFF14100CU;
-inline constexpr uint32_t kColorDrawerNumBorder   = 0xFFC89B48U;
-inline constexpr uint32_t kColorDrawerNumText     = 0xFFF7D56AU;
-inline constexpr uint32_t kColorHeaderStrip       = 0x2472522EU;
-inline constexpr uint32_t kColorHeaderHover       = 0x1E72522EU;
-inline constexpr uint32_t kColorHeaderDown        = 0x3072522EU;
-inline constexpr uint32_t kColorHeaderDivider     = 0x735C3E21U;
-inline constexpr uint32_t kColorGoldHeaderInk     = 0xFF4A3114U;
-inline constexpr uint32_t kColorRowArrowIdle      = 0xFF5C4126U;
-inline constexpr uint32_t kColorRowArrowHover     = 0xFF23160CU;
-inline constexpr uint32_t kColorRowArrowDown      = 0xFF140B04U;
-inline constexpr uint32_t kColorLockWellHighlight = 0x52F5E2BEU;
-inline constexpr uint32_t kColorLockWellIdle      = 0x78362212U;
-inline constexpr uint32_t kColorLockWellHover     = 0xAA4D3219U;
-inline constexpr uint32_t kColorLockWellDown      = 0xCC2A190CU;
-inline constexpr uint32_t kColorTradeBarBg        = 0xFFD8C299U;
-inline constexpr uint32_t kColorTradeBarBorder    = 0xFF593B20U;
-inline constexpr uint32_t kColorTradeBarWarnBg    = 0xFFE5B4ACU;
-inline constexpr uint32_t kColorTradeBarWarnBrd   = 0xFF9E1F18U;
-inline constexpr uint32_t kColorFooterBg          = 0xFFCCB48BU;
-inline constexpr uint32_t kColorFooterBorder      = 0xFF593B20U;
-inline constexpr uint32_t kColorFooterInk         = 0xFF24160AU;
-inline constexpr uint32_t kColorFooterEmptyBg     = 0x6BCCB48BU;
-inline constexpr uint32_t kColorFooterEmptyBorder = 0x73593B20U;
-inline constexpr uint32_t kColorFooterOverInk     = 0xFF9E221BU;
-inline constexpr uint32_t kColorPaneBorder        = 0xFF4A331EU;
-inline constexpr uint32_t kColorInputBg           = 0xEAE8D9BCU;
-inline constexpr uint32_t kColorInputBorder       = 0xF06B4B2BU;
-inline constexpr uint32_t kColorPlaceholder       = 0xFF8C765BU;
-inline constexpr uint32_t kColorScrollTrack          = 0xE6181009U;
-inline constexpr uint32_t kColorScrollThumb          = 0xE8D8AE54U;
-inline constexpr uint32_t kColorScrollThumbHover     = 0xFFF7D67EU;
-inline constexpr uint32_t kColorDropScrollTrack      = 0x00000000U;
-inline constexpr uint32_t kColorDropScrollThumb      = 0x78C89B4EU;
-inline constexpr uint32_t kColorDropScrollThumbHover = 0xFFF5D27CU;
-inline constexpr uint32_t kColorEquipSelect       = 0xFFEFC463U;
-inline constexpr uint32_t kColorEquipEmptyBrd     = 0xFF6B4E30U;
-inline constexpr uint32_t kColorDragTargetIdle    = 0xAAECB84CU;
-inline constexpr uint32_t kColorDragTargetHot     = 0xFFFFD868U;
-inline constexpr uint32_t kColorPopupBg           = 0xFF1E150EU;
-inline constexpr uint32_t kColorPopupBorder       = 0xFF8C6940U;
-inline constexpr uint32_t kColorPopupOutline      = 0xFF160E07U;
-inline constexpr uint32_t kColorDropRowIdle       = 0x00000000U;
-inline constexpr uint32_t kColorDropRowHover      = 0x42A88248U;
-inline constexpr uint32_t kColorDropRowActive     = 0xFF56381CU;
-inline constexpr uint32_t kColorDropRowActiveHov  = 0xFF6B4724U;
-inline constexpr uint32_t kColorDropText          = 0xFFEEDDC0U;
-inline constexpr uint32_t kColorHelpTitle         = 0xFFF3D68BU;
-inline constexpr uint32_t kColorHelpDivider       = 0x6CA47E4EU;
-inline constexpr uint32_t kColorHelpBody          = 0xFFE6D5B4U;
-inline constexpr uint32_t kColorStatPanelBg       = 0xD8E8D8B6U;
-inline constexpr uint32_t kColorStatPanelBorder   = 0xFF5E3F22U;
-inline constexpr uint32_t kColorStatDivider       = 0x58624222U;
-
-// 7-tier modifier border colors (crisp opaque tones over kSkinSlotWell)
-inline constexpr uint32_t kColorTierBroken        = 0xFF2E3036U;
-inline constexpr uint32_t kColorTierWorn          = 0xFFAEB4BDU;
-inline constexpr uint32_t kColorTierPlain         = 0xFF7A6040U;
-inline constexpr uint32_t kColorTierGood          = 0xFF438C46U;
-inline constexpr uint32_t kColorTierFine          = 0xFF3A72B0U;
-inline constexpr uint32_t kColorTierRare          = 0xFF8C4CA8U;
-inline constexpr uint32_t kColorTierMasterwork    = 0xFFE4B028U;
-
-// Matches vanilla mbInventoryWindow::updateSlot submesh slot mapping (skips 0=well, 5=hover, 6=text, 8=border).
-inline constexpr int32_t kEquipItemMeshSlots[6] = {1, 2, 3, 4, 7, 9};
-
-inline constexpr const char* kCatKeys[kNumCategories] = {
-    "ui_inv_cat_all", "ui_inv_cat_weapons", "ui_inv_cat_armor", "ui_inv_cat_mounts", "ui_inv_cat_misc"
-};
-inline constexpr const char* kCatFallbacks[kNumCategories] = {
-    "All", "Weapons", "Armor", "Mounts", "Misc"
-};
-
-inline constexpr float kStatTopRowFracs[4] = {0.235f, 0.235f, 0.235f, 0.295f};
-inline constexpr float kStatBotRowFracs[6] = {0.180f, 0.180f, 0.160f, 0.160f, 0.160f, 0.160f};
 
 // ===========================================================================
 // Internal Heap-Allocated UI Session State (0 Stack Bloat -> 0 __chkstk)
@@ -353,7 +134,6 @@ struct PaneState {
     float                      titleX                = 0.0f;
     float                      titleMaxW             = 0.130f;
     float                      goldRight             = 0.0f;
-    float                      goldMaxW              = 0.168f;
     float                      searchInputStartX     = 0.0f;
     float                      footerCapW            = 0.0f;
     float                      footerWtW             = 0.0f;
@@ -422,6 +202,7 @@ struct ListWindowState {
     int32_t            dropdownScroll          = 0;
     int32_t            dropdownWheelAccum      = 0;
     bool               helpOpen                = false;
+    bool               builtHelpOrderedSlots   = false;
     int32_t            lastHelpBtnVisual       = -1;
     int32_t            leftFooterHintKind      = 0;
     int32_t            lastDropBtnState        = -1;
@@ -586,14 +367,10 @@ struct ScopedTradeSlotUndoGate {
 };
 
 // ===========================================================================
-// list_text_mesh.cpp — UTF-8/CJK Text, Safe Text Mesh & 3D Mesh Binding
+// list_text_mesh.cpp — Text Layout, Safe Text Mesh & 3D Mesh Binding
 // ===========================================================================
 
-std::string TrimSpaces(std::string s);
-bool        EndsWithCjkIdeograph(const std::string& s);
-bool        IsCjkUi();
 bool        UsesSpaceBeforeColon();
-std::string PadTrailingCjk(std::string s);
 std::string NormalizeFooterColon(const std::string& raw);
 std::string GetTroopDisplayName(const MbTroop* troop);
 float       MeasureTextWidth(const std::string& text, const RglVector2& textSize);
@@ -628,6 +405,13 @@ void BindEquipmentSlotVisual(RglWidget* ew, RglWidget* borderFrame, const MbItem
 
 float   GetStatCellIconH(int32_t idx);
 bool    IsPointInRect(const RglVector2& p, float x, float y, float w, float h);
+inline bool IsPointInWidget(const RglVector2& p, const RglWidget* wgt) {
+    return wgt != nullptr &&
+           IsPointInRect(p, wgt->absPos().x, wgt->absPos().y, wgt->upperRight().x, wgt->upperRight().y);
+}
+inline void DrainWidgetStates(RglWidget* wgt) {
+    if (wgt) wgt->clearStates();
+}
 bool    IsCursorOverHelp(const ListWindowState& st, const RglVector2& cursor);
 int32_t GetDropdownMaxVisible(const ListWindowState& st);
 void    SetWidgetTooltipSafe(RglWidget* wgt, const std::string& text);
@@ -728,28 +512,17 @@ bool ProcessSlimScrollbarInput(SlimScrollbar& sb,
                                bool allowInteract = true);
 
 // ===========================================================================
-// list_actions.cpp — Pricing, Transactions, Companions, Rollback & Locks
+// list_actions.cpp — Pricing, Transfers, Equip & Batch Drawer
 // ===========================================================================
 
-int32_t QueryVanillaBuySellPrice(const MbItem& item, int32_t merchantTroopNo, bool isSelling,
-                                 bool ignoreScripts, bool usePriceRate);
 int32_t CalcFreshUnitPrice(MbInventoryWindow* win, const MbItem& item, bool isRightPane,
                            bool isUnitConsumable, int32_t maxAmmo);
 bool    LeftContainerHasFiniteCapacity(const ListWindowState& st, MbInventoryWindow* win);
+bool    IsItemTransferBlocked(const ListWindowState& st, bool srcIsRightPane, bool dstIsRightPane,
+                              int32_t itemId, uint8_t imod, uint8_t itemType);
 bool    IsRowTransferBlocked(const ListWindowState& st, const PaneState& srcPane,
                              const PaneState& dstPane, const VisualItemRow& row);
 bool    CanPlayerAffordTrade(const ListWindowState& st, MbInventoryWindow* win);
-int32_t CountDiscardPaneItems(const ListWindowState& st);
-
-void NotifyModStatusBarRefresh(ListWindowState& st, int32_t mode);
-void NotifyModWindowClosed(ListWindowState& st,
-                           int32_t centerTroopNo,
-                           int32_t originalMode,
-                           bool committed,
-                           int32_t leftTroopNo);
-void RebuildCompanionList(ListWindowState& st);
-void CaptureSessionSnapshots(ListWindowState& st);
-void RollbackAllSessionChanges(ListWindowState& st, MbInventoryWindow* win);
 
 int32_t TransferRowItems(ListWindowState& st, MbInventoryWindow* win,
                          PaneState& srcPane, PaneState& dstPane,
@@ -769,7 +542,20 @@ void OpenStackedBatchDrawer(ListWindowState& st, MbInventoryWindow* win,
                             PaneState& pane, const VisualItemRow& row,
                             int32_t insertBeforeSlotIdx = -1);
 
-void HideDragVisuals(ListWindowState& st);
+// ===========================================================================
+// list_session.cpp — Companions, Mod Callbacks, Snapshots, Rollback & Locks
+// ===========================================================================
+
+void NotifyModStatusBarRefresh(ListWindowState& st, int32_t mode);
+void NotifyModWindowClosed(ListWindowState& st,
+                           int32_t centerTroopNo,
+                           int32_t originalMode,
+                           bool committed,
+                           int32_t leftTroopNo);
+void RebuildCompanionList(ListWindowState& st);
+void CaptureSessionSnapshots(ListWindowState& st);
+void RollbackAllSessionChanges(ListWindowState& st, MbInventoryWindow* win);
+
 void CancelCustomDrag(ListWindowState& st);
 void CloseInventoryWindowCleanly(ListWindowState& st, MbInventoryWindow* win, bool committed);
 void CommitAndClose(ListWindowState& st, MbInventoryWindow* win);
@@ -783,14 +569,19 @@ void        DeleteLockSidecarAtPath(const std::string& locksPath);
 void        SaveOrDeleteLockSidecarAtPath(const std::string& locksPath, const ItemLockSet& lockSet);
 
 // ===========================================================================
-// list_build.cpp — One-Time RGL Widget Tree Construction
+// list_build.cpp / list_build_center.cpp — One-Time RGL Widget Construction
 // ===========================================================================
 
 void PositionInlineBatchDrawer(PaneState& pane, float dx, float dy, float dw);
 void SyncDrawerSlider(BatchDrawerWidgets& d);
+void SyncDrawerNumBoxText(BatchDrawerWidgets& d);
 void SyncDrawerNumBoxAndSlider(BatchDrawerWidgets& d);
 void HideVanillaChromeAndLabels(MbInventoryWindow* win);
 void HideVanillaInventoryGrids(MbInventoryWindow* win);
+void BlurAllCustomTextBoxes(ListWindowState& st);
+void ArrangePaperdollEquipmentSlots(ListWindowState& st, MbInventoryWindow* win);
+void BuildCenterAndChromeUi(ListWindowState& st, RglContainerWidget* root, MbInventoryWindow* win);
+void RebuildHelpPopoverUi(ListWindowState& st, MbInventoryWindow* win);
 void DestroyCustomListUiWidgets(ListWindowState& st, MbInventoryWindow* win);
 void EnsureListUiConstructed(ListWindowState& st, MbInventoryWindow* win);
 
@@ -831,9 +622,19 @@ void RefreshEquipmentGridVisuals(ListWindowState& st, MbInventoryWindow* win);
 void RefreshAllListUi(ListWindowState& st, MbInventoryWindow* win);
 
 // ===========================================================================
-// list_input.cpp — Per-Frame Input, Search, Drawer & Drag Dispatch
+// list_input.cpp / list_input_center.cpp — Per-Frame Input, Search, Drawer & Drag
 // ===========================================================================
 
+inline int32_t ResolveModifierBatchQty(bool ctrlDown, bool shiftDown, bool altDown,
+                                       int32_t stackQty, int32_t defaultQty) {
+    if (ctrlDown) return stackQty;
+    if (shiftDown) return std::min(10, stackQty);
+    if (altDown) return 1;
+    return defaultQty;
+}
+
+OrderedDropBandResult ComputeLeftOrderedDropTarget(const ListWindowState& st,
+                                                   const RglVector2& cursor);
 void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
                       MbInventoryWindow* win, const RglInputManager* input,
                       const RglVector2& cursor, int32_t scrollDelta,

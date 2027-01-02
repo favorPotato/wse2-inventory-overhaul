@@ -9,7 +9,7 @@
 namespace wse2inv {
 
 // ---------------------------------------------------------------------------
-// Improved Tacheng Single-Card Equipment Comparison Matcher (Spec 4.4)
+// Single-Card Equipment Comparison Matcher
 // ---------------------------------------------------------------------------
 
 enum class PolearmSubClass : int32_t {
