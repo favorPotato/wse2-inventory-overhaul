@@ -749,7 +749,8 @@ int32_t MoveSlotItem(MbTroopEquipment& srcEquip,
                      int32_t moveQty,
                      bool sameTroop,
                      const ItemMetaProvider& metaFn,
-                     bool stackConsumablesByUnit) {
+                     bool stackConsumablesByUnit,
+                     bool dstNoMerge) {
     if (srcSlot < 0) return -1;
     if (sameTroop && srcSlot == dstSlot) return dstSlot;
 
@@ -790,6 +791,12 @@ int32_t MoveSlotItem(MbTroopEquipment& srcEquip,
     // Case 1: dstSlot == -1 (auto merge or first free slot in dstInv)
     if (dstSlot == -1) {
         deductSource(actualMove);
+        if (dstNoMerge) {
+            const size_t firstIdx = dstInv.entries.size();
+            const int32_t inserted = InsertOrderedDynInv(
+                dstInv, srcItemId, srcFlags, actualMove, -1, metaFn, stackConsumablesByUnit);
+            return (inserted > 0) ? (static_cast<int32_t>(firstIdx) + kNumEquipSlots) : -1;
+        }
         const int32_t dstInvIdx = dstInv.addItems(srcItemId, srcFlags, actualMove, metaFn, stackConsumablesByUnit);
         return (dstInvIdx >= 0) ? (dstInvIdx + kNumEquipSlots) : -1;
     }
@@ -906,5 +913,151 @@ int32_t FindItemSlot(const TroopDynInv& inv, int32_t itemId, int32_t imod, int32
 }
 
 } // namespace op4000
+
+bool ReorderOrderedDynInv(TroopDynInv& inv,
+                          int32_t srcSlotIdx,
+                          int32_t dstSlotIdx,
+                          int32_t* outNewSlotIdx) {
+    if (outNewSlotIdx) *outNewSlotIdx = -1;
+    if (srcSlotIdx < 0 || static_cast<size_t>(srcSlotIdx) >= inv.entries.size()) return false;
+    if (inv.entries[static_cast<size_t>(srcSlotIdx)].isEmpty()) return false;
+
+    std::vector<size_t>   slotIndices;
+    std::vector<InvEntry> nonEmpty;
+    slotIndices.reserve(inv.entries.size());
+    nonEmpty.reserve(inv.entries.size());
+
+    int32_t srcPos = -1;
+    int32_t dstPos = -1;
+    for (size_t i = 0; i < inv.entries.size(); ++i) {
+        if (inv.entries[i].isEmpty()) continue;
+        if (static_cast<int32_t>(i) == srcSlotIdx) srcPos = static_cast<int32_t>(nonEmpty.size());
+        if (dstSlotIdx >= 0 && static_cast<int32_t>(i) == dstSlotIdx) dstPos = static_cast<int32_t>(nonEmpty.size());
+        slotIndices.push_back(i);
+        nonEmpty.push_back(inv.entries[i]);
+    }
+    if (srcPos < 0) return false;
+    if (dstSlotIdx < 0) {
+        dstPos = static_cast<int32_t>(nonEmpty.size()) - 1;
+    } else if (dstPos < 0) {
+        return false;
+    }
+    if (srcPos == dstPos) return false;
+
+    const InvEntry moved = nonEmpty[static_cast<size_t>(srcPos)];
+    nonEmpty.erase(nonEmpty.begin() + srcPos);
+    nonEmpty.insert(nonEmpty.begin() + dstPos, moved);
+    for (size_t k = 0; k < slotIndices.size(); ++k) {
+        inv.entries[slotIndices[k]] = nonEmpty[k];
+    }
+    if (outNewSlotIdx) {
+        *outNewSlotIdx = static_cast<int32_t>(slotIndices[static_cast<size_t>(dstPos)]);
+    }
+    return true;
+}
+
+bool ReorderOrderedVanillaInv(MbItem* items,
+                              int32_t cap,
+                              int32_t srcInvIdx,
+                              int32_t dstInvIdx,
+                              int32_t* outNewSlotIdx) {
+    if (outNewSlotIdx) *outNewSlotIdx = -1;
+    if (!items || cap <= 0 || srcInvIdx < 0 || srcInvIdx >= cap) return false;
+    if (!items[srcInvIdx].isValid()) return false;
+
+    std::vector<MbItem> valid;
+    valid.reserve(static_cast<size_t>(cap));
+
+    int32_t srcPos = -1;
+    int32_t dstPos = -1;
+    for (int32_t i = 0; i < cap; ++i) {
+        if (!items[i].isValid()) continue;
+        if (i == srcInvIdx) srcPos = static_cast<int32_t>(valid.size());
+        if (dstInvIdx >= 0 && i == dstInvIdx) dstPos = static_cast<int32_t>(valid.size());
+        valid.push_back(items[i]);
+    }
+    if (srcPos < 0) return false;
+    if (dstInvIdx < 0) {
+        dstPos = static_cast<int32_t>(valid.size()) - 1;
+    } else if (dstPos < 0) {
+        return false;
+    }
+    if (srcPos == dstPos) return false;
+
+    const MbItem moved = valid[static_cast<size_t>(srcPos)];
+    valid.erase(valid.begin() + srcPos);
+    valid.insert(valid.begin() + dstPos, moved);
+
+    for (size_t k = 0; k < valid.size(); ++k) {
+        items[k] = valid[k];
+    }
+    for (int32_t i = static_cast<int32_t>(valid.size()); i < cap; ++i) {
+        items[i] = MbItem{-1, 0};
+    }
+    if (outNewSlotIdx) {
+        *outNewSlotIdx = dstPos;
+    }
+    return true;
+}
+
+int32_t InsertOrderedDynInv(TroopDynInv& inv,
+                            int32_t itemId,
+                            uint32_t itemFlags,
+                            int32_t count,
+                            int32_t insertBeforeSlotIdx,
+                            const ItemMetaProvider& metaFn,
+                            bool stackConsumablesByUnit) {
+    if (itemId < 0 || count <= 0) return 0;
+    const ItemMeta meta = metaFn(itemId, itemFlags);
+    const uint32_t normFlags = NormalizeFlagsForStorage(itemId, itemFlags, meta, stackConsumablesByUnit);
+    const bool unpack = ShouldUnpackOrderedEntry(meta, count);
+    const int32_t numEntries = unpack ? count : 1;
+    const int32_t perQty     = unpack ? 1 : count;
+
+    if (insertBeforeSlotIdx >= 0 && static_cast<size_t>(insertBeforeSlotIdx) < inv.entries.size()) {
+        inv.entries.insert(inv.entries.begin() + insertBeforeSlotIdx,
+                           static_cast<size_t>(numEntries),
+                           InvEntry{itemId, normFlags, perQty});
+    } else {
+        inv.entries.insert(inv.entries.end(),
+                           static_cast<size_t>(numEntries),
+                           InvEntry{itemId, normFlags, perQty});
+    }
+    return count;
+}
+
+int32_t InsertOrderedVanillaInv(MbItem* items,
+                                int32_t cap,
+                                int32_t itemId,
+                                uint32_t itemFlags,
+                                int32_t count,
+                                int32_t insertBeforeInvIdx) {
+    if (!items || cap <= 0 || itemId < 0 || count <= 0) return 0;
+
+    std::vector<MbItem> valid;
+    valid.reserve(static_cast<size_t>(cap));
+    int32_t insertPos = -1;
+    for (int32_t i = 0; i < cap; ++i) {
+        if (!items[i].isValid()) continue;
+        if (insertBeforeInvIdx >= 0 && i == insertBeforeInvIdx) {
+            insertPos = static_cast<int32_t>(valid.size());
+        }
+        valid.push_back(items[i]);
+    }
+    if (static_cast<int64_t>(valid.size()) + static_cast<int64_t>(count) > static_cast<int64_t>(cap)) {
+        return 0;
+    }
+    if (insertPos < 0) {
+        insertPos = static_cast<int32_t>(valid.size());
+    }
+    valid.insert(valid.begin() + insertPos, static_cast<size_t>(count), MbItem{itemId, itemFlags});
+    for (size_t k = 0; k < valid.size(); ++k) {
+        items[k] = valid[k];
+    }
+    for (int32_t i = static_cast<int32_t>(valid.size()); i < cap; ++i) {
+        items[i] = MbItem{-1, 0};
+    }
+    return count;
+}
 
 } // namespace wse2inv

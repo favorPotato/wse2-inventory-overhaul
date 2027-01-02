@@ -88,6 +88,7 @@ struct VisualItemRow {
     bool                 locked                  = false;
     bool                 isSessionIncoming       = false;
     uint32_t             incomingOrder           = 0;
+    int32_t              orderedRank             = 0; // 1-based queue rank in ordered-slot mode (0 otherwise)
     int32_t              defaultEquipSlot        = -1;
     std::string          baseName;
     std::string          displayName;
@@ -168,10 +169,13 @@ std::string FormatExactListPrice(int32_t price);
 
 // Aggregates raw entries by exact 64-bit (itemId, itemFlags) key, optionally splitting
 // session-incoming quantities into separate bottom-zone visual rows.
+// When orderedSlotMode is true, each non-empty slot becomes an unmerged row ordered by
+// ascending slotIdx with 1-based orderedRank, skipping SessionIncomingTracker splitting.
 std::vector<VisualItemRow> BuildVisualRows(const std::vector<RawVisualInputEntry>& rawEntries,
                                            const ItemLockSet* lockSet,
                                            const SessionIncomingTracker* incoming = nullptr,
-                                           bool isRightPane = false);
+                                           bool isRightPane = false,
+                                           bool orderedSlotMode = false);
 
 // Computes per-category row counts for the 5 category tabs (All, Weapons, Armor, Mounts, Misc).
 CategoryCounts ComputeCategoryCounts(const std::vector<VisualItemRow>& rows);
@@ -179,12 +183,15 @@ CategoryCounts ComputeCategoryCounts(const std::vector<VisualItemRow>& rows);
 // Filters by category & normalized search query and sorts deterministically.
 // Session-incoming rows stay pinned at the bottom in arrival order regardless of sortKey;
 // when pinLockedToTop is true (right pane), locked normal rows stay pinned above unlocked normal rows.
+// When orderedSlotMode is true, sorting/pinning are bypassed to preserve strict ascending slotIdx
+// order while retaining each row's true orderedRank after filtering.
 std::vector<VisualItemRow> FilterAndSortRows(const std::vector<VisualItemRow>& rows,
                                              UiCategory category,
                                              const std::string& rawQuery,
                                              UiSortKey sortKey,
                                              bool ascending,
-                                             bool pinLockedToTop = false);
+                                             bool pinLockedToTop = false,
+                                             bool orderedSlotMode = false);
 
 // Returns indices in filteredRows eligible for batch transfer (skips locked rows on right pane).
 std::vector<size_t> CollectBatchTransferableIndices(const std::vector<VisualItemRow>& filteredRows,
@@ -240,7 +247,35 @@ PaneScrollMetrics ComputePaneScrollMetrics(const std::vector<VisualItemRow>& fil
                                            float rowStep,
                                            float rowH,
                                            float incomingGapH,
-                                           float drawerH);
+                                           float drawerH,
+                                           int32_t drawerSlotIdx = -1);
+
+struct OrderedDropRowBand {
+    int32_t slotIdx = -1;
+    float   y       = 0.0f; // bottom edge of rendered row
+    float   h       = 0.0f; // height of rendered row
+};
+
+struct OrderedDropBandResult {
+    bool    inViewport    = false;
+    int32_t targetSlotIdx = -1; // >= 0 when over a row band; -1 when below last visible row
+    float   barY          = 0.0f;
+    bool    showBar       = false;
+};
+
+// Maps a cursor position to an ordered-list drop target using contiguous row bands
+// (zero dead zone between adjacent rows). Positions outside the list viewport return
+// inViewport=false and showBar=false so header/tabs/search/footer never map to tail append.
+OrderedDropBandResult ResolveOrderedListDropTarget(float cursorX,
+                                                   float cursorY,
+                                                   float viewX,
+                                                   float viewW,
+                                                   float viewBotY,
+                                                   float viewTopY,
+                                                   const std::vector<OrderedDropRowBand>& rows,
+                                                   bool samePane,
+                                                   int32_t dragSourceSlotIdx,
+                                                   int32_t lastOrderedSlotIdx);
 
 // Fitted single-line font height: keeps baseFontH when measuredW <= maxWidth; otherwise
 // shrinks down to baseFontH * minScale so narrow/4:3/localized labels avoid clipping.

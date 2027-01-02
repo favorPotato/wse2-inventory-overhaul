@@ -39,6 +39,10 @@ ui_inv_help_ctrl_click|Ctrl + LPM - Przenieś cały stos
 ui_inv_help_equip|PPM / Przeciągnij sprzęt - Załóż lub zdejmij
 ui_inv_help_click_weapon|Kliknij założoną broń - Zmień cel porównania
 ui_inv_help_switch_comp|Q / E - Zmień towarzysza
+ui_inv_help_queue_section|Kolejność
+ui_inv_help_ordered_drag|Przeciągnij przedmiot - Zmień kolejność lub wstaw w miejsce
+ui_inv_help_ordered_keys|Góra / Dół - Przesuń zaznaczony przedmiot
+ui_inv_help_ordered_keys_shift|Shift + Góra / Dół - Przenieś na początek lub koniec
 ui_inv_help_battle_rules|Zasady bitwy
 ui_inv_help_battle_lock|Podczas bitwy nie można zmienić towarzysza ani konia
 ui_inv_help_battle_revert|Zmiany w bagażu bitewnym działają tylko w tej bitwie i po niej są cofane
@@ -48,3 +52,5 @@ ui_inv_stat_ammo|Amunicja
 ui_inv_stat_shot_speed|Prędkość pocisku
 ui_inv_locked_unlock_tip|Zablokowane (kliknij, aby odblokować)
 ui_inv_cat_total_items|Łącznie sztuk: %d
+ui_inv_footer_queue_hint|Przeciągnij lub Góra / Dół
+ui_inv_footer_battle_hint|Zmiany cofane po bitwie

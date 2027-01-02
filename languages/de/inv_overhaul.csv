@@ -39,6 +39,10 @@ ui_inv_help_ctrl_click|Strg + Klick - Ganzen Stapel übertragen
 ui_inv_help_equip|Rechtsklick / Ziehen - Ausrüsten oder ablegen
 ui_inv_help_click_weapon|Ausgerüstete Waffe anklicken - Vergleichsziel wechseln
 ui_inv_help_switch_comp|Q / E - Gefährten wechseln
+ui_inv_help_queue_section|Warteschlange
+ui_inv_help_ordered_drag|Gegenstand ziehen - Umordnen oder an Position einfügen
+ui_inv_help_ordered_keys|Pfeil hoch / runter - Ausgewählten Gegenstand verschieben
+ui_inv_help_ordered_keys_shift|Umschalt + hoch / runter - An Anfang oder Ende verschieben
 ui_inv_help_battle_rules|Gefechtsregeln
 ui_inv_help_battle_lock|Im Gefecht können Gefährten und Reittiere nicht gewechselt werden
 ui_inv_help_battle_revert|Änderungen am Gepäck gelten nur für dieses Gefecht und werden danach zurückgesetzt
@@ -48,3 +52,5 @@ ui_inv_stat_ammo|Munition
 ui_inv_stat_shot_speed|Schussgeschw.
 ui_inv_locked_unlock_tip|Gesperrt (Klicken zum Entsperren)
 ui_inv_cat_total_items|Gegenstände gesamt: %d
+ui_inv_footer_queue_hint|Ziehen oder Pfeiltasten zum Sortieren
+ui_inv_footer_battle_hint|Gefechtsänderungen werden zurückgesetzt

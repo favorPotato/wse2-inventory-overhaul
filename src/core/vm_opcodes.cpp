@@ -192,7 +192,12 @@ bool HookStatementExecute(MbStatement* stmt, int64_t* localVars, int32_t context
                 const ItemMeta meta = QueryEngineItemMeta(it.m_itemKindNo, it.m_itemFlags);
                 const int32_t qty = (meta.isConsumable() && g_config.stack_consumables_by_unit && meta.maxAmmo > 0)
                                         ? meta.maxAmmo : 1;
-                dyn->addItems(it.m_itemKindNo, it.m_itemFlags, qty, QueryEngineItemMeta, g_config.stack_consumables_by_unit);
+                if (IsPreOpenOrderedNoMergeTroop(troopNo)) {
+                    InsertOrderedDynInv(*dyn, it.m_itemKindNo, it.m_itemFlags, qty, -1,
+                                        QueryEngineItemMeta, g_config.stack_consumables_by_unit);
+                } else {
+                    dyn->addItems(it.m_itemKindNo, it.m_itemFlags, qty, QueryEngineItemMeta, g_config.stack_consumables_by_unit);
+                }
             }
             return true;
         }
@@ -482,7 +487,7 @@ bool HookStatementExecute(MbStatement* stmt, int64_t* localVars, int32_t context
 }
 
 // ===========================================================================
-// New WSE2 Opcodes 4000..4010 in mbStatement::executeWSE
+// New WSE2 Opcodes 4000..4011 in mbStatement::executeWSE
 // Signature: bool executeWSE(mbStatement* this, int64_t* localVars, int64_t* operandValues,
 //                            int32_t* operandIntValues, int32_t* operandTypes, int32_t contextFlags)
 // ===========================================================================
@@ -526,6 +531,20 @@ bool HookStatementExecuteWse(MbStatement* stmt,
         const int32_t itemId = (stmt->m_numOperands >= 2 && operandIntValues) ? operandIntValues[1] : -1;
         const int32_t imod   = (stmt->m_numOperands >= 3 && operandIntValues) ? operandIntValues[2] : 0;
         ReturnOp(stmt, localVars, IsListItemLocked(itemId, imod) ? 1 : 0);
+        return true;
+    }
+
+    if (op == kOpSetInventoryLeftOrderedSlots) { // 4011: ([enabled], [target_troop_id]) — list mode
+        if (!g_config.use_list_inventory) {
+            return g_origExecuteWse(stmt, localVars, operandValues, operandIntValues, operandTypes, contextFlags);
+        }
+        const bool enabled = (stmt->m_numOperands == 0)
+            ? true
+            : (operandIntValues != nullptr && operandIntValues[0] != 0);
+        const int32_t targetTroopNo = (enabled && stmt->m_numOperands >= 2 && operandIntValues != nullptr)
+            ? operandIntValues[1]
+            : -1;
+        SetInventoryLeftOrderedSlotsOverride(enabled, targetTroopNo);
         return true;
     }
 
@@ -601,7 +620,8 @@ bool HookStatementExecuteWse(MbStatement* stmt,
                     srcT->equipment(), *srcDyn, srcSlot,
                     dstT->equipment(), *dstDyn, dstSlot,
                     moveQty, srcNo == dstNo,
-                    QueryEngineItemMeta, g_config.stack_consumables_by_unit);
+                    QueryEngineItemMeta, g_config.stack_consumables_by_unit,
+                    IsPreOpenOrderedNoMergeTroop(dstNo));
             }
             GamePtr<int64_t*>(rva::g_registers)[0] = landedSlot;
             return true;

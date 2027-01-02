@@ -39,6 +39,10 @@ ui_inv_help_ctrl_click|Ctrl + Clic - Transférer la pile
 ui_inv_help_equip|Clic droit / Glisser - Équiper ou déséquiper
 ui_inv_help_click_weapon|Clic sur une arme équipée - Changer la cible de comparaison
 ui_inv_help_switch_comp|Q / E - Changer de compagnon
+ui_inv_help_queue_section|Ordre de la file
+ui_inv_help_ordered_drag|Glisser un objet - Réordonner ou insérer à une position
+ui_inv_help_ordered_keys|Haut / Bas - Déplacer l'objet sélectionné
+ui_inv_help_ordered_keys_shift|Maj + Haut / Bas - Placer en début ou en fin
 ui_inv_help_battle_rules|Règles de bataille
 ui_inv_help_battle_lock|Impossible de changer de compagnon ou de monture pendant la bataille
 ui_inv_help_battle_revert|Les changements de bagages ne s'appliquent qu'à cette bataille et sont annulés ensuite
@@ -48,3 +52,5 @@ ui_inv_stat_ammo|Munitions
 ui_inv_stat_shot_speed|Vitesse de tir
 ui_inv_locked_unlock_tip|Verrouillé (cliquer pour déverrouiller)
 ui_inv_cat_total_items|Total d'objets : %d
+ui_inv_footer_queue_hint|Glisser ou Haut / Bas pour trier
+ui_inv_footer_battle_hint|Changements annulés après bataille

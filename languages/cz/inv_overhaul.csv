@@ -39,6 +39,10 @@ ui_inv_help_ctrl_click|Ctrl + klik - Přesunout celou hromádku
 ui_inv_help_equip|Pravý klik / Přetažení výbavy - Vybavit nebo sundat
 ui_inv_help_click_weapon|Klik na vybavenou zbraň - Změnit cíl porovnání
 ui_inv_help_switch_comp|Q / E - Přepnout společníka
+ui_inv_help_queue_section|Řazení fronty
+ui_inv_help_ordered_drag|Přetáhněte předmět - Změnit pořadí nebo vložit na pozici
+ui_inv_help_ordered_keys|Nahoru / Dolů - Posunout vybraný předmět
+ui_inv_help_ordered_keys_shift|Shift + Nahoru / Dolů - Přesunout na začátek nebo konec
 ui_inv_help_battle_rules|Pravidla bitvy
 ui_inv_help_battle_lock|V bitvě nelze přepnout společníka ani vyměnit koně
 ui_inv_help_battle_revert|Změny v bitevních zavazadlech platí jen pro tuto bitvu a po ní se vrátí do původního stavu
@@ -48,3 +52,5 @@ ui_inv_stat_ammo|Munice
 ui_inv_stat_shot_speed|Rychlost střely
 ui_inv_locked_unlock_tip|Zamčeno (kliknutím odemknete)
 ui_inv_cat_total_items|Celkem kusů: %d
+ui_inv_footer_queue_hint|Přetažení nebo Nahoru / Dolů řadí
+ui_inv_footer_battle_hint|Bitevní změny se po bitvě vrátí

@@ -1170,6 +1170,138 @@ int TestDrawerWheelStepAndReturnOffsetInvariants() {
     return 0;
 }
 
+int TestOrderedSlotModeBuildFilterAndScroll() {
+    // 1. BuildVisualRows with orderedSlotMode=true:
+    //    - NEVER merges identical (itemId, itemFlags) entries
+    //    - Sorts strictly ascending by slotIdx regardless of input order
+    //    - Assigns 1-based orderedRank (1, 2, 3, ...) and sourceSlots = { slotIdx }
+    //    - Skips SessionIncomingTracker splitting completely
+    SessionIncomingTracker incoming;
+    const uint64_t swordKey = (static_cast<uint64_t>(10) << 32) | MakeFlags(0, 0);
+    incoming.addToPane(false, swordKey, 1);
+
+    ItemLockSet locks;
+    locks.setLocked(20, 0, true);
+
+    std::vector<RawVisualInputEntry> raw = {
+        {5, 10, MakeFlags(0, 0), 1, kItemTypeOneHanded, 0, 300, -1, 1.5f, false, 0, "Sword B", "Sword B", 1.0f},
+        {2, 20, MakeFlags(0, 0), 1, kItemTypeHeadArmor, 0, 100, -1, 2.0f, false, 0, "Helm",    "Helm",    1.0f},
+        {0, 10, MakeFlags(0, 0), 1, kItemTypeOneHanded, 0, 300, -1, 1.5f, false, 0, "Sword A", "Sword A", 1.0f},
+        {9, 50, MakeFlags(0, 0), 3, kItemTypeGoods,     kItpFood | kItpConsumable, 20, -1, 1.0f, true, 50, "Grain", "Grain", 1.0f},
+    };
+
+    const auto built = BuildVisualRows(raw, &locks, &incoming, /*isRightPane=*/false, /*orderedSlotMode=*/true);
+    CHECK(built.size() == 4);
+    CHECK(built[0].sourceSlots.size() == 1 && built[0].sourceSlots[0] == 0 && built[0].orderedRank == 1 && built[0].itemId == 10 && !built[0].isSessionIncoming);
+    CHECK(built[1].sourceSlots.size() == 1 && built[1].sourceSlots[0] == 2 && built[1].orderedRank == 2 && built[1].itemId == 20 && built[1].locked);
+    CHECK(built[2].sourceSlots.size() == 1 && built[2].sourceSlots[0] == 5 && built[2].orderedRank == 3 && built[2].itemId == 10 && !built[2].isSessionIncoming);
+    CHECK(built[3].sourceSlots.size() == 1 && built[3].sourceSlots[0] == 9 && built[3].orderedRank == 4 && built[3].itemId == 50 && built[3].quantity == 3);
+
+    // 2. FilterAndSortRows with orderedSlotMode=true:
+    //    - Strictly ignores all SortKeys, ascending/descending, locked pinning, and session-incoming docking
+    const UiSortKey allKeys[] = { UiSortKey::Type, UiSortKey::Price, UiSortKey::Quantity, UiSortKey::Weight, UiSortKey::Name };
+    for (UiSortKey key : allKeys) {
+        for (bool asc : {true, false}) {
+            const auto res = FilterAndSortRows(built, UiCategory::All, "", key, asc, /*pinLockedToTop=*/true, /*orderedSlotMode=*/true);
+            CHECK(res.size() == 4);
+            CHECK(res[0].sourceSlots[0] == 0 && res[0].orderedRank == 1);
+            CHECK(res[1].sourceSlots[0] == 2 && res[1].orderedRank == 2);
+            CHECK(res[2].sourceSlots[0] == 5 && res[2].orderedRank == 3);
+            CHECK(res[3].sourceSlots[0] == 9 && res[3].orderedRank == 4);
+        }
+    }
+
+    // 3. Category & search filtering preserves true orderedRank (#1, #3)
+    const auto weaponsOnly = FilterAndSortRows(built, UiCategory::Weapons, "", UiSortKey::Price, false, false, true);
+    CHECK(weaponsOnly.size() == 2);
+    CHECK(weaponsOnly[0].sourceSlots[0] == 0 && weaponsOnly[0].orderedRank == 1);
+    CHECK(weaponsOnly[1].sourceSlots[0] == 5 && weaponsOnly[1].orderedRank == 3);
+
+    const auto searchB = FilterAndSortRows(built, UiCategory::All, "sword b", UiSortKey::Name, true, false, true);
+    CHECK(searchB.size() == 1);
+    CHECK(searchB[0].sourceSlots[0] == 5 && searchB[0].orderedRank == 3);
+
+    // 4. ComputePaneScrollMetrics with explicit drawerSlotIdx distinguishes duplicate exactKey64 rows
+    std::vector<VisualItemRow> dupRows;
+    for (int32_t i = 0; i < 8; ++i) {
+        VisualItemRow r{};
+        r.itemId = 10;
+        r.exactKey64 = swordKey;
+        r.orderedRank = i + 1;
+        r.sourceSlots.push_back(i);
+        dupRows.push_back(r);
+    }
+    const auto mSlot7 = ComputePaneScrollMetrics(dupRows, true, swordKey, false,
+                                                 8, 0.544f, 0.0680f, 0.0660f, 0.016f, 0.044f, /*drawerSlotIdx=*/7);
+    CHECK(mSlot7.maxTop == 1 && mSlot7.hasOverflow);
+    const auto mSlot0 = ComputePaneScrollMetrics(dupRows, true, swordKey, false,
+                                                 8, 0.544f, 0.0680f, 0.0660f, 0.016f, 0.044f, /*drawerSlotIdx=*/0);
+    CHECK(mSlot0.maxTop == 1 && mSlot0.hasOverflow);
+
+    // Matching slotIdx with a DIFFERENT exactKey64 must NOT match as drawer owner
+    const uint64_t wrongKey = (static_cast<uint64_t>(999) << 32) | MakeFlags(0, 0);
+    const auto mWrongKey = ComputePaneScrollMetrics(dupRows, true, wrongKey, false,
+                                                    8, 0.544f, 0.0680f, 0.0660f, 0.016f, 0.044f, /*drawerSlotIdx=*/7);
+    CHECK(mWrongKey.maxTop == 0 && !mWrongKey.hasOverflow);
+
+    // 5. ResolveOrderedListDropTarget: viewport bounds, zero inter-row gap, direction & tail no-op
+    constexpr float kVX = 0.016f;
+    constexpr float kVW = 0.314f;
+    constexpr float kTop = 0.619f;
+    constexpr float kBot = 0.049f;
+    constexpr float kStep = 0.07125f;
+    constexpr float kH = 0.0694f;
+    const std::vector<OrderedDropRowBand> bands = {
+        {0, kTop - 1.0f * kStep + 0.001f, kH},
+        {2, kTop - 2.0f * kStep + 0.001f, kH},
+        {5, kTop - 3.0f * kStep + 0.001f, kH},
+    };
+    const float midX = kVX + kVW * 0.5f;
+
+    // Header / search / tabs above viewport and footer below viewport -> rejected
+    const auto above = ResolveOrderedListDropTarget(midX, kTop + 0.010f, kVX, kVW, kBot, kTop, bands, true, 0, 5);
+    CHECK(!above.inViewport && !above.showBar);
+    const auto below = ResolveOrderedListDropTarget(midX, kBot - 0.010f, kVX, kVW, kBot, kTop, bands, true, 0, 5);
+    CHECK(!below.inViewport && !below.showBar);
+    const auto outsideLeft = ResolveOrderedListDropTarget(kVX - 0.005f, bands[0].y + 0.02f, kVX, kVW, kBot, kTop, bands, true, 0, 5);
+    CHECK(!outsideLeft.inViewport && !outsideLeft.showBar);
+
+    // Right inside the inter-row gap between row 0 and row 1 -> MUST NOT jump to -1 tail!
+    const float gapMidY = 0.5f * (bands[0].y + (bands[1].y + bands[1].h));
+    const auto inGap = ResolveOrderedListDropTarget(midX, gapMidY, kVX, kVW, kBot, kTop, bands, true, 5, 5);
+    CHECK(inGap.inViewport && inGap.targetSlotIdx == 0 && inGap.showBar);
+    // Slightly below gap midpoint -> cleanly selects row 1 (slot 2)
+    const auto justBelowGap = ResolveOrderedListDropTarget(midX, gapMidY - 0.0002f, kVX, kVW, kBot, kTop, bands, true, 5, 5);
+    CHECK(justBelowGap.inViewport && justBelowGap.targetSlotIdx == 2 && justBelowGap.showBar);
+
+    // Same-pane drag onto self -> showBar=false
+    const auto onSelf = ResolveOrderedListDropTarget(midX, bands[1].y + 0.03f, kVX, kVW, kBot, kTop, bands, true, 2, 5);
+    CHECK(onSelf.inViewport && onSelf.targetSlotIdx == 2 && !onSelf.showBar);
+
+    // Same-pane downward vs upward bar placement
+    const auto down = ResolveOrderedListDropTarget(midX, bands[2].y + 0.03f, kVX, kVW, kBot, kTop, bands, true, 0, 5);
+    CHECK(down.inViewport && down.targetSlotIdx == 5 && down.showBar && std::fabs(down.barY - bands[2].y) < 1e-5f);
+    const auto up = ResolveOrderedListDropTarget(midX, bands[0].y + 0.03f, kVX, kVW, kBot, kTop, bands, true, 5, 5);
+    CHECK(up.inViewport && up.targetSlotIdx == 0 && up.showBar && std::fabs(up.barY - (bands[0].y + bands[0].h)) < 1e-5f);
+
+    // Tail empty area below last row: no-op when dragging last item, valid when dragging earlier item
+    const float tailY = bands[2].y - 0.05f;
+    const auto tailNoOp = ResolveOrderedListDropTarget(midX, tailY, kVX, kVW, kBot, kTop, bands, true, 5, 5);
+    CHECK(tailNoOp.inViewport && tailNoOp.targetSlotIdx == -1 && !tailNoOp.showBar);
+    const auto tailMove = ResolveOrderedListDropTarget(midX, tailY, kVX, kVW, kBot, kTop, bands, true, 0, 5);
+    CHECK(tailMove.inViewport && tailMove.targetSlotIdx == -1 && tailMove.showBar && std::fabs(tailMove.barY - bands[2].y) < 1e-5f);
+
+    // Empty list: cross-pane shows bar, same-pane hides bar
+    const std::vector<OrderedDropRowBand> emptyBands;
+    const auto emptyCross = ResolveOrderedListDropTarget(midX, kTop - 0.1f, kVX, kVW, kBot, kTop, emptyBands, false, -1, -1);
+    CHECK(emptyCross.inViewport && emptyCross.targetSlotIdx == -1 && emptyCross.showBar);
+    const auto emptySame = ResolveOrderedListDropTarget(midX, kTop - 0.1f, kVX, kVW, kBot, kTop, emptyBands, true, 0, -1);
+    CHECK(emptySame.inViewport && emptySame.targetSlotIdx == -1 && !emptySame.showBar);
+
+    ++g_passed;
+    return 0;
+}
+
 int TestUnitConsumableTooltipRewriting() {
     std::string out;
     // EN / CNS / FR buying & selling price rewrites
@@ -1234,6 +1366,7 @@ int main() {
     if (TestDrawerWheelStepAndReturnOffsetInvariants() != 0) return 1;
     if (TestCategoryAndEquipSlotClassification() != 0) return 1;
     if (TestFormatLocTemplate() != 0) return 1;
+    if (TestOrderedSlotModeBuildFilterAndScroll() != 0) return 1;
     if (TestUnitConsumableTooltipRewriting() != 0) return 1;
     if (TestResolveChestDisplayTitle() != 0) return 1;
 

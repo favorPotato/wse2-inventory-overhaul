@@ -328,7 +328,8 @@ int32_t MoveSlotItem(MbTroopEquipment& srcEquip,
                      int32_t moveQty,
                      bool sameTroop,
                      const ItemMetaProvider& metaFn,
-                     bool stackConsumablesByUnit);
+                     bool stackConsumablesByUnit,
+                     bool dstNoMerge = false);
 
 // 4004: troop_copy_inventory (mode 0 = replace inv, 1 = append inv, 2 = replace equip + inv)
 void CopyInventory(MbTroopEquipment& dstEquip,
@@ -343,5 +344,49 @@ void CopyInventory(MbTroopEquipment& dstEquip,
 int32_t FindItemSlot(const TroopDynInv& inv, int32_t itemId, int32_t imod, int32_t startSlot);
 
 } // namespace op4000
+
+// ---------------------------------------------------------------------------
+// Ordered-slot container helpers (opcode 4011 left-pane ordered mode)
+// ---------------------------------------------------------------------------
+
+constexpr int32_t kMaxOrderedUnpackCount = 96;
+
+inline bool ShouldUnpackOrderedEntry(const ItemMeta& meta, int32_t count) {
+    return count > 1 && count <= kMaxOrderedUnpackCount && !meta.isConsumable();
+}
+
+// Moves the entry at srcSlotIdx to dstSlotIdx position (dstSlotIdx < 0 moves to end)
+// without merging or compacting. Returns true if the order changed (and writes new slot index).
+bool ReorderOrderedDynInv(TroopDynInv& inv,
+                          int32_t srcSlotIdx,
+                          int32_t dstSlotIdx,
+                          int32_t* outNewSlotIdx = nullptr);
+
+// Extracts valid items in order, moves srcInvIdx to dstInvIdx position (dstInvIdx < 0 moves to end),
+// writes back densely starting at index 0 (script slot 10), and clears trailing empty slots.
+bool ReorderOrderedVanillaInv(MbItem* items,
+                              int32_t cap,
+                              int32_t srcInvIdx,
+                              int32_t dstInvIdx,
+                              int32_t* outNewSlotIdx = nullptr);
+
+// Inserts items into dynamic storage without merging (append when insertBeforeSlotIdx < 0).
+// Unpacks count <= kMaxOrderedUnpackCount non-consumable non-ammo stacks into qty=1 entries.
+int32_t InsertOrderedDynInv(TroopDynInv& inv,
+                            int32_t itemId,
+                            uint32_t itemFlags,
+                            int32_t count,
+                            int32_t insertBeforeSlotIdx,
+                            const ItemMetaProvider& metaFn,
+                            bool stackConsumablesByUnit);
+
+// Inserts items into vanilla fixed-capacity array without merging (append when insertBeforeInvIdx < 0).
+// Rejects safely (returns 0 without mutating items) if validCount + count > cap.
+int32_t InsertOrderedVanillaInv(MbItem* items,
+                                int32_t cap,
+                                int32_t itemId,
+                                uint32_t itemFlags,
+                                int32_t count,
+                                int32_t insertBeforeInvIdx);
 
 } // namespace wse2inv

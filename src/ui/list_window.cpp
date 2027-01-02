@@ -186,19 +186,23 @@ void HookFrameMove(MbInventoryWindow* win, float dt) {
 
         if (aspectChanged) {
             struct SavedDrawerState {
-                bool     visible    = false;
-                uint64_t key64      = 0;
-                bool     isIncoming = false;
-                int32_t  curQty     = 1;
+                bool     visible             = false;
+                uint64_t key64               = 0;
+                bool     isIncoming          = false;
+                int32_t  slotIdx             = -1;
+                int32_t  insertBeforeSlotIdx = -1;
+                int32_t  curQty              = 1;
             };
             const bool savedDropOpen = st.dropdownOpen;
             const bool savedHelpOpen = st.helpOpen;
             const SavedDrawerState savedLeftDrawer{
                 st.leftPane.drawer.visible, st.leftPane.drawer.targetKey64,
-                st.leftPane.drawer.targetIsIncoming, st.leftPane.drawer.curQty};
+                st.leftPane.drawer.targetIsIncoming, st.leftPane.drawer.targetSlotIdx,
+                st.leftPane.drawer.insertBeforeSlotIdx, st.leftPane.drawer.curQty};
             const SavedDrawerState savedRightDrawer{
                 st.rightPane.drawer.visible, st.rightPane.drawer.targetKey64,
-                st.rightPane.drawer.targetIsIncoming, st.rightPane.drawer.curQty};
+                st.rightPane.drawer.targetIsIncoming, st.rightPane.drawer.targetSlotIdx,
+                st.rightPane.drawer.insertBeforeSlotIdx, st.rightPane.drawer.curQty};
 
             DestroyCustomListUiWidgets(st, win);
             if (sizeChanged) {
@@ -214,8 +218,8 @@ void HookFrameMove(MbInventoryWindow* win, float dt) {
             }
             auto restoreDrawer = [&](PaneState& pane, const SavedDrawerState& sd) {
                 if (!sd.visible) return;
-                if (const VisualItemRow* r = FindRowByKey(pane, sd.key64, sd.isIncoming)) {
-                    OpenStackedBatchDrawer(st, win, pane, *r);
+                if (const VisualItemRow* r = FindRowByKey(pane, sd.key64, sd.isIncoming, sd.slotIdx)) {
+                    OpenStackedBatchDrawer(st, win, pane, *r, sd.insertBeforeSlotIdx);
                     if (pane.drawer.visible) {
                         pane.drawer.curQty = ClampDrawerQuantity(sd.curQty, pane.drawer.maxQty);
                         SyncDrawerNumBoxAndSlider(pane.drawer);
@@ -297,7 +301,7 @@ void HookFrameMove(MbInventoryWindow* win, float dt) {
         st.dropScrollbar.dragging;
     bool drawerInteracted = false;
 
-    UpdateDragActivationAndVisuals(st, win, input, cursor);
+    UpdateDragActivationAndVisuals(st, win, input, cursor, dt);
     ProcessPaneInput(st, st.leftPane, st.rightPane, win, input, cursor, scrollDelta,
                      boxConsumedEsc, anySbConsumed, drawerInteracted);
     ProcessPaneInput(st, st.rightPane, st.leftPane, win, input, cursor, scrollDelta,
@@ -311,10 +315,24 @@ void HookFrameMove(MbInventoryWindow* win, float dt) {
     }
     st.hadHoveredItem = anyRowHovered;
 
-    if (st.windowOpen && st.dirtyRefresh) {
-        RefreshAllListUi(st, win);
-    } else if (st.windowOpen && GetInventoryLeftTitleOverride().generation != st.lastLeftTitleGen) {
-        UpdatePaneHeaderTitlesAndGold(st, win);
+    if (st.windowOpen) {
+        const LeftOrderedSlotsOverride ordOv = GetInventoryLeftOrderedSlotsOverride();
+        if (ordOv.generation != st.lastLeftOrderedGen) {
+            st.leftOrderedSlots         = ordOv.active;
+            st.lastLeftOrderedGen       = ordOv.generation;
+            st.leftPane.orderedSlotMode = ordOv.active;
+            CloseBatchDrawer(st.leftPane);
+            st.leftPane.scrollTop = 0;
+            st.dirtyRefresh       = true;
+        }
+        if (st.dirtyRefresh) {
+            RefreshAllListUi(st, win);
+            if (st.customDragging && st.leftOrderedSlots) {
+                SyncLeftOrderedDragInsertBar(st, cursor);
+            }
+        } else if (GetInventoryLeftTitleOverride().generation != st.lastLeftTitleGen) {
+            UpdatePaneHeaderTitlesAndGold(st, win);
+        }
     }
 }
 
@@ -368,6 +386,10 @@ void HookWindowManagerClear(RglWindowManager* wm) {
         ClearHoverTooltipContext();
         RestoreNativeTooltipStyle();
         SetInventoryLeftTitleOverride("");
+        SetInventoryLeftOrderedSlotsOverride(false);
+        g_ui->leftOrderedSlots         = false;
+        g_ui->leftPane.orderedSlotMode = false;
+        g_ui->leftPane.troopNo         = -1;
     }
     if (g_origWmClear) {
         g_origWmClear(wm);
@@ -430,7 +452,8 @@ void ListWindowState::clearWidgetsOnly() {
     uiBuilt                = false;
     dropdownOpen           = false;
     helpOpen               = false;
-    lastHelpBtnActive      = false;
+    lastHelpBtnVisual      = -1;
+    leftFooterHintKind     = 0;
     lastDropBtnState       = -1;
     doneBtnEnabled         = true;
     lastPaymentBarState    = -1;
@@ -438,6 +461,7 @@ void ListWindowState::clearWidgetsOnly() {
     dragPending            = false;
     customDragging         = false;
     dragCancelledWhileHeld = false;
+    dragAutoScrollAccum    = 0.0f;
     hadHoveredItem         = false;
     hadItemTooltip         = false;
     charDragging           = false;
@@ -490,16 +514,20 @@ void ListWindowState::clearWidgetsOnly() {
         lastStatColor[i] = 0;
     }
     helpBtn = nullptr;
+    helpBadge = nullptr;
     helpBg = nullptr;
-    helpDividers[0] = helpDividers[1] = nullptr;
-    for (int i = 0; i < kNumHelpLines; ++i) helpLines[i] = nullptr;
+    for (int i = 0; i < kMaxHelpDividers; ++i) helpDividers[i] = nullptr;
+    for (int i = 0; i < kMaxHelpLines; ++i) helpLines[i] = nullptr;
     paymentBg = paymentText = nullptr;
     cancelBtn = resetBtn = doneBtn = nullptr;
-    dragGhostIcon = dragPaneHiLeft = dragPaneHiRight = nullptr;
+    dragGhostIcon = dragPaneHiLeft = dragPaneHiRight = dragInsertBar = nullptr;
     for (int s = 0; s < 9; ++s) dragEquipHiFrames[s] = nullptr;
 }
 
 void ListWindowState::clearSessionBuffers() {
+    leftOrderedSlots         = false;
+    leftPane.orderedSlotMode = false;
+    leftPane.troopNo         = -1;
     tradeLedger.reset();
     slotUndo.clear();
     incomingTracker.clear();
@@ -547,6 +575,9 @@ void OnListGameUnloaded() {
         g_ui->windowOpen = false;
         g_ui->clearWidgetsOnly();
         g_ui->clearSessionBuffers();
+        g_ui->leftOrderedSlots         = false;
+        g_ui->leftPane.orderedSlotMode = false;
+        g_ui->leftPane.troopNo         = -1;
         g_ui->lockSet.clear();
         g_ui->scriptCanSwitch    = -2;
         g_ui->scriptStatusBar    = -2;
@@ -574,11 +605,20 @@ void OnListWindowBeforeOpen(MbInventoryWindow* win) {
         p.hoveredRowIdx         = -1;
         p.selectedKey64         = 0;
         p.selectedIsIncoming    = false;
+        p.selectedSlotIdx       = -1;
         p.pendingScrollToBottom = false;
         p.drawer.visible        = false;
+        p.drawer.targetSlotIdx  = -1;
+        p.drawer.insertBeforeSlotIdx = -1;
     };
     resetPaneSessionState(st.leftPane);
     resetPaneSessionState(st.rightPane);
+
+    const LeftOrderedSlotsOverride ordOv = GetInventoryLeftOrderedSlotsOverride();
+    st.leftOrderedSlots          = ordOv.active;
+    st.lastLeftOrderedGen        = ordOv.generation;
+    st.leftPane.orderedSlotMode  = ordOv.active;
+    st.rightPane.orderedSlotMode = false;
 
     MbGame* game = GetGame();
     if (!game) return;
@@ -666,6 +706,13 @@ bool IsListItemLocked(int32_t itemId, int32_t imod) {
     const ListWindowState* ui = TryGetUi();
     if (!ui) return false;
     return ui->lockSet.isLocked(itemId, static_cast<uint8_t>(imod));
+}
+
+bool IsListOrderedLeftTroop(int32_t troopNo) {
+    if (!g_config.use_list_inventory || troopNo < 0) return false;
+    const ListWindowState* ui = TryGetUi();
+    if (!ui || !ui->leftOrderedSlots) return false;
+    return ui->leftPane.troopNo == troopNo;
 }
 
 bool InstallListUiHooks() {

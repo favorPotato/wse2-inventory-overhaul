@@ -1666,6 +1666,146 @@ int TestTriStateSpeedCustomIntsAndGetConfigInt() {
     return 0;
 }
 
+int TestOrderedSlotHelpersDynAndVanilla() {
+    // 1. Dynamic reorder: forward, backward, move-to-end, holes preserved, no merge/compact
+    {
+        TroopDynInv inv;
+        inv.entries = {
+            InvEntry{10, MakeFlags(0, 0), 1},  // slot 0: A (sword)
+            InvEntry{-1, 0, 0},                // slot 1: hole
+            InvEntry{20, MakeFlags(0, 360), 1},// slot 2: B (shield)
+            InvEntry{10, MakeFlags(0, 0), 1},  // slot 3: C (duplicate sword, unmerged!)
+            InvEntry{60, MakeFlags(0, 0), 2},  // slot 4: D (velvet x2)
+        };
+        const auto snapshot = inv.entries;
+
+        // Forward move: A (slot 0) -> C (slot 3) position => [B, -, C, A, D]
+        int32_t newSlot = -1;
+        CHECK(ReorderOrderedDynInv(inv, 0, 3, &newSlot) && newSlot == 3);
+        CHECK(inv.entries.size() == 5);
+        CHECK(inv.entries[0].item_id == 20);
+        CHECK(inv.entries[1].isEmpty());
+        CHECK(inv.entries[2].item_id == 10);
+        CHECK(inv.entries[3].item_id == 10);
+        CHECK(inv.entries[4].item_id == 60 && inv.entries[4].quantity == 2);
+
+        // Backward move: D (slot 4) -> B (slot 0) position => [D, -, B, C, A]
+        CHECK(ReorderOrderedDynInv(inv, 4, 0, &newSlot) && newSlot == 0);
+        CHECK(inv.entries[0].item_id == 60 && inv.entries[0].quantity == 2);
+        CHECK(inv.entries[1].isEmpty());
+        CHECK(inv.entries[2].item_id == 20);
+        CHECK(inv.entries[3].item_id == 10);
+        CHECK(inv.entries[4].item_id == 10);
+
+        // Move to end: D (slot 0) -> -1 => [B, -, C, A, D]
+        CHECK(ReorderOrderedDynInv(inv, 0, -1, &newSlot) && newSlot == 4);
+        CHECK(inv.entries[0].item_id == 20);
+        CHECK(inv.entries[1].isEmpty());
+        CHECK(inv.entries[4].item_id == 60 && inv.entries[4].quantity == 2);
+
+        // Boundary / no-op cases
+        CHECK(!ReorderOrderedDynInv(inv, -1, 0, &newSlot) && newSlot == -1);
+        CHECK(!ReorderOrderedDynInv(inv, 1, 0)); // hole
+        CHECK(!ReorderOrderedDynInv(inv, 0, 0)); // same slot
+        CHECK(!ReorderOrderedDynInv(inv, 4, -1)); // already at end
+
+        // Cancel/Rollback restores exact original order & holes
+        inv.entries = snapshot;
+        CHECK(inv.entries[0].item_id == 10 && inv.entries[1].isEmpty() && inv.entries[4].item_id == 60);
+    }
+
+    // 2. Dynamic non-merge insert + unpack (<= 96 non-consumable) vs keep stacked (consumable / > 96)
+    {
+        TroopDynInv inv;
+        inv.entries.push_back(InvEntry{10, MakeFlags(0, 0), 1}); // slot 0: existing sword
+
+        // Insert 2 identical swords before slot 0 -> unpacks into 2 separate qty=1 entries, never merges!
+        CHECK(InsertOrderedDynInv(inv, 10, MakeFlags(0, 0), 2, 0, MockMeta, false) == 2);
+        CHECK(inv.entries.size() == 3);
+        CHECK(inv.entries[0].item_id == 10 && inv.entries[0].quantity == 1);
+        CHECK(inv.entries[1].item_id == 10 && inv.entries[1].quantity == 1);
+        CHECK(inv.entries[2].item_id == 10 && inv.entries[2].quantity == 1);
+
+        // Append 2 identical shields at end -> unpacks into 2 separate qty=1 entries
+        CHECK(InsertOrderedDynInv(inv, 20, MakeFlags(0, 300), 2, -1, MockMeta, false) == 2);
+        CHECK(inv.entries.size() == 5);
+        CHECK(inv.entries[3].item_id == 20 && inv.entries[3].item_flags == MakeFlags(0, 300) && inv.entries[3].quantity == 1);
+        CHECK(inv.entries[4].item_id == 20 && inv.entries[4].item_flags == MakeFlags(0, 300) && inv.entries[4].quantity == 1);
+
+        // Append 5 unit-stacked Grain (consumable, maxAmmo=50) -> stays 1 unmerged slot with qty=5
+        CHECK(InsertOrderedDynInv(inv, 50, MakeFlags(0, 0), 5, -1, MockMeta, true) == 5);
+        CHECK(inv.entries.size() == 6);
+        CHECK(inv.entries[5].item_id == 50 && inv.entries[5].quantity == 5);
+
+        // Append 3 Arrows (non-consumable ammo quivers) -> unpacks into 3 separate qty=1 queue entries
+        CHECK(InsertOrderedDynInv(inv, 40, MakeFlags(0, 0), 3, -1, MockMeta, true) == 3);
+        CHECK(inv.entries.size() == 9);
+        CHECK(inv.entries[6].item_id == 40 && inv.entries[6].quantity == 1);
+        CHECK(inv.entries[7].item_id == 40 && inv.entries[7].quantity == 1);
+        CHECK(inv.entries[8].item_id == 40 && inv.entries[8].quantity == 1);
+
+        // Append 97 swords (> kMaxOrderedUnpackCount=96) -> stays 1 unmerged slot with qty=97
+        CHECK(InsertOrderedDynInv(inv, 10, MakeFlags(0, 0), 97, -1, MockMeta, false) == 97);
+        CHECK(inv.entries.size() == 10);
+        CHECK(inv.entries[9].item_id == 10 && inv.entries[9].quantity == 97);
+
+        // Appending another 5 Grain does NOT merge with slot 5!
+        CHECK(InsertOrderedDynInv(inv, 50, MakeFlags(0, 0), 5, -1, MockMeta, true) == 5);
+        CHECK(inv.entries.size() == 11);
+        CHECK(inv.entries[5].item_id == 50 && inv.entries[5].quantity == 5);
+        CHECK(inv.entries[10].item_id == 50 && inv.entries[10].quantity == 5);
+
+        // MoveSlotItem with dstNoMerge=true inserts unmerged single-unit slots instead of merging
+        MbTroopEquipment eqSrc{}, eqDst{};
+        TroopDynInv srcInv, dstInv;
+        srcInv.entries.push_back(InvEntry{10, MakeFlags(0, 0), 2});
+        dstInv.entries.push_back(InvEntry{10, MakeFlags(0, 0), 1});
+        const int32_t landed = op4000::MoveSlotItem(
+            eqSrc, srcInv, kNumEquipSlots + 0,
+            eqDst, dstInv, -1, 2, false, MockMeta, true, /*dstNoMerge=*/true);
+        CHECK(landed == kNumEquipSlots + 1);
+        CHECK(dstInv.entries.size() == 3);
+        CHECK(dstInv.entries[0].quantity == 1 && dstInv.entries[1].quantity == 1 && dstInv.entries[2].quantity == 1);
+    }
+
+    // 3. Vanilla fixed-capacity reorder & insert (dense writeback + trailing clear + capacity rejection)
+    {
+        MbItem items[5] = {
+            MbItem{10, 0},
+            MbItem{-1, 0},
+            MbItem{20, 1},
+            MbItem{30, 2},
+            MbItem{-1, 0},
+        };
+        // Forward move: 10 (idx 0) -> 30 (idx 3) => dense [20, 30, 10, -1, -1], landed at idx 2
+        int32_t newVanillaSlot = -1;
+        CHECK(ReorderOrderedVanillaInv(items, 5, 0, 3, &newVanillaSlot) && newVanillaSlot == 2);
+        CHECK(items[0].m_itemKindNo == 20 && items[1].m_itemKindNo == 30 && items[2].m_itemKindNo == 10);
+        CHECK(!items[3].isValid() && !items[4].isValid());
+
+        // Insert before idx 1 (30) -> [20, 40, 30, 10, -1]
+        CHECK(InsertOrderedVanillaInv(items, 5, 40, 3, 1, 1) == 1);
+        CHECK(items[0].m_itemKindNo == 20 && items[1].m_itemKindNo == 40 && items[2].m_itemKindNo == 30 && items[3].m_itemKindNo == 10);
+        CHECK(!items[4].isValid());
+
+        // Capacity overflow safely rejected with zero mutation
+        CHECK(InsertOrderedVanillaInv(items, 5, 50, 0, 2, -1) == 0);
+        CHECK(items[0].m_itemKindNo == 20 && items[1].m_itemKindNo == 40 && items[2].m_itemKindNo == 30 && items[3].m_itemKindNo == 10);
+        CHECK(!items[4].isValid());
+
+        // Fill final slot via append
+        CHECK(InsertOrderedVanillaInv(items, 5, 50, 0, 1, -1) == 1);
+        CHECK(items[4].m_itemKindNo == 50);
+
+        // Now full: reject append
+        CHECK(InsertOrderedVanillaInv(items, 5, 60, 0, 1, -1) == 0);
+        CHECK(items[4].m_itemKindNo == 50);
+    }
+
+    ++g_passed;
+    return 0;
+}
+
 } // namespace
 
 int main() {
@@ -1688,6 +1828,7 @@ int main() {
     if (TestRemoveMigrateAndMetaEdgeCases() != 0) return 1;
     if (TestX64PrologueDecoder() != 0) return 1;
     if (TestTroopLootTroop1539() != 0) return 1;
+    if (TestOrderedSlotHelpersDynAndVanilla() != 0) return 1;
 
     std::printf("[test_inv_core] All %d test suites PASSED!\n", g_passed);
     return 0;

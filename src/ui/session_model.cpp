@@ -279,32 +279,12 @@ std::string FormatExactListPrice(int32_t price) {
 std::vector<VisualItemRow> BuildVisualRows(const std::vector<RawVisualInputEntry>& rawEntries,
                                            const ItemLockSet* lockSet,
                                            const SessionIncomingTracker* incoming,
-                                           bool isRightPane) {
-    std::vector<VisualItemRow> out;
-    std::vector<int32_t> incomingReturnPrices;
-    std::unordered_map<uint64_t, size_t> keyToIndex;
-    out.reserve(rawEntries.size());
-    incomingReturnPrices.reserve(rawEntries.size());
-    keyToIndex.reserve(rawEntries.size());
-
-    for (const auto& e : rawEntries) {
-        if (e.itemId < 0 || e.quantity <= 0) continue;
+                                           bool isRightPane,
+                                           bool orderedSlotMode) {
+    auto makeRowFromEntry = [&](const RawVisualInputEntry& e) -> VisualItemRow {
         const uint64_t exactKey =
             (static_cast<uint64_t>(static_cast<uint32_t>(e.itemId)) << 32) |
             static_cast<uint64_t>(e.itemFlags);
-
-        auto it = keyToIndex.find(exactKey);
-        if (it != keyToIndex.end()) {
-            VisualItemRow& row = out[it->second];
-            row.quantity += e.quantity;
-            row.totalWeight = row.unitWeight * static_cast<float>(row.quantity);
-            row.sourceSlots.push_back(e.slotIdx);
-            if (incomingReturnPrices[it->second] < 0 && e.incomingReturnPrice >= 0) {
-                incomingReturnPrices[it->second] = e.incomingReturnPrice;
-            }
-            continue;
-        }
-
         VisualItemRow row{};
         row.exactKey64              = exactKey;
         row.itemId                  = e.itemId;
@@ -333,7 +313,58 @@ std::vector<VisualItemRow> BuildVisualRows(const std::vector<RawVisualInputEntry
         row.baseName                = e.baseName.empty() ? e.displayName : e.baseName;
         row.normalizedName          = NormalizeSearchText(row.displayName.empty() ? row.baseName : row.displayName);
         row.sourceSlots.push_back(e.slotIdx);
+        return row;
+    };
 
+    if (orderedSlotMode) {
+        std::vector<const RawVisualInputEntry*> valid;
+        valid.reserve(rawEntries.size());
+        for (const auto& e : rawEntries) {
+            if (e.itemId < 0 || e.quantity <= 0) continue;
+            valid.push_back(&e);
+        }
+        std::stable_sort(valid.begin(), valid.end(),
+                         [](const RawVisualInputEntry* a, const RawVisualInputEntry* b) {
+                             return a->slotIdx < b->slotIdx;
+                         });
+
+        std::vector<VisualItemRow> out;
+        out.reserve(valid.size());
+        int32_t rank = 1;
+        for (const RawVisualInputEntry* ep : valid) {
+            VisualItemRow row = makeRowFromEntry(*ep);
+            row.orderedRank = rank++;
+            out.push_back(std::move(row));
+        }
+        return out;
+    }
+
+    std::vector<VisualItemRow> out;
+    std::vector<int32_t> incomingReturnPrices;
+    std::unordered_map<uint64_t, size_t> keyToIndex;
+    out.reserve(rawEntries.size());
+    incomingReturnPrices.reserve(rawEntries.size());
+    keyToIndex.reserve(rawEntries.size());
+
+    for (const auto& e : rawEntries) {
+        if (e.itemId < 0 || e.quantity <= 0) continue;
+        const uint64_t exactKey =
+            (static_cast<uint64_t>(static_cast<uint32_t>(e.itemId)) << 32) |
+            static_cast<uint64_t>(e.itemFlags);
+
+        auto it = keyToIndex.find(exactKey);
+        if (it != keyToIndex.end()) {
+            VisualItemRow& row = out[it->second];
+            row.quantity += e.quantity;
+            row.totalWeight = row.unitWeight * static_cast<float>(row.quantity);
+            row.sourceSlots.push_back(e.slotIdx);
+            if (incomingReturnPrices[it->second] < 0 && e.incomingReturnPrice >= 0) {
+                incomingReturnPrices[it->second] = e.incomingReturnPrice;
+            }
+            continue;
+        }
+
+        VisualItemRow row = makeRowFromEntry(e);
         keyToIndex[exactKey] = out.size();
         out.push_back(std::move(row));
         incomingReturnPrices.push_back(e.incomingReturnPrice);
@@ -410,7 +441,8 @@ std::vector<VisualItemRow> FilterAndSortRows(const std::vector<VisualItemRow>& r
                                              const std::string& rawQuery,
                                              UiSortKey sortKey,
                                              bool ascending,
-                                             bool pinLockedToTop) {
+                                             bool pinLockedToTop,
+                                             bool orderedSlotMode) {
     const std::string normQuery = NormalizeSearchText(rawQuery);
     std::vector<VisualItemRow> out;
     out.reserve(rows.size());
@@ -419,6 +451,15 @@ std::vector<VisualItemRow> FilterAndSortRows(const std::vector<VisualItemRow>& r
         if (category != UiCategory::All && r.category != category) continue;
         if (!MatchesSearchQuery(r.normalizedName, normQuery)) continue;
         out.push_back(r);
+    }
+
+    if (orderedSlotMode) {
+        std::stable_sort(out.begin(), out.end(), [](const VisualItemRow& a, const VisualItemRow& b) {
+            const int32_t sa = a.sourceSlots.empty() ? a.orderedRank : a.sourceSlots[0];
+            const int32_t sb = b.sourceSlots.empty() ? b.orderedRank : b.sourceSlots[0];
+            return sa < sb;
+        });
+        return out;
     }
 
     auto cmp = [sortKey, ascending, pinLockedToTop](const VisualItemRow& a, const VisualItemRow& b) -> bool {
@@ -567,7 +608,8 @@ PaneScrollMetrics ComputePaneScrollMetrics(const std::vector<VisualItemRow>& fil
                                            float rowStep,
                                            float rowH,
                                            float incomingGapH,
-                                           float drawerH) {
+                                           float drawerH,
+                                           int32_t drawerSlotIdx) {
     PaneScrollMetrics out{};
     out.visibleForBar = std::max(1, viewportRows);
 
@@ -596,8 +638,10 @@ PaneScrollMetrics ComputePaneScrollMetrics(const std::vector<VisualItemRow>& fil
                 return false;
             }
             const bool isDrawerOwner = drawerVisible &&
-                                       r.exactKey64 == drawerKey64 &&
-                                       r.isSessionIncoming == drawerIsIncoming;
+                ((drawerSlotIdx >= 0)
+                    ? (r.exactKey64 == drawerKey64 &&
+                       !r.sourceSlots.empty() && r.sourceSlots[0] == drawerSlotIdx)
+                    : (r.exactKey64 == drawerKey64 && r.isSessionIncoming == drawerIsIncoming));
             if (isDrawerOwner) {
                 if (usedH + rowH + drawerH > limitH) {
                     return false;
@@ -622,6 +666,57 @@ PaneScrollMetrics ComputePaneScrollMetrics(const std::vector<VisualItemRow>& fil
     out.hasOverflow   = (maxTop > 0);
     out.visibleForBar = out.hasOverflow ? std::max(1, total - maxTop) : std::max(1, viewportRows);
     return out;
+}
+
+OrderedDropBandResult ResolveOrderedListDropTarget(float cursorX,
+                                                   float cursorY,
+                                                   float viewX,
+                                                   float viewW,
+                                                   float viewBotY,
+                                                   float viewTopY,
+                                                   const std::vector<OrderedDropRowBand>& rows,
+                                                   bool samePane,
+                                                   int32_t dragSourceSlotIdx,
+                                                   int32_t lastOrderedSlotIdx) {
+    OrderedDropBandResult res{};
+    if (cursorX < viewX || cursorX > viewX + viewW ||
+        cursorY < viewBotY || cursorY > viewTopY) {
+        return res;
+    }
+
+    res.inViewport = true;
+    if (rows.empty()) {
+        res.targetSlotIdx = -1;
+        res.barY          = viewTopY;
+        res.showBar       = !samePane;
+        return res;
+    }
+
+    const size_t n = rows.size();
+    for (size_t i = 0; i < n; ++i) {
+        const float bandTop = (i == 0)
+            ? viewTopY
+            : 0.5f * (rows[i - 1].y + (rows[i].y + rows[i].h));
+        const float bandBot = (i + 1 < n)
+            ? 0.5f * (rows[i].y + (rows[i + 1].y + rows[i + 1].h))
+            : rows[i].y;
+        if (cursorY <= bandTop && cursorY >= bandBot) {
+            const int32_t rowSlot = rows[i].slotIdx;
+            res.targetSlotIdx = rowSlot;
+            const bool isSelf = samePane && (rowSlot == dragSourceSlotIdx);
+            res.showBar = !isSelf;
+            const bool samePaneDown = samePane && dragSourceSlotIdx >= 0 && rowSlot > dragSourceSlotIdx;
+            res.barY = samePaneDown ? rows[i].y : (rows[i].y + rows[i].h);
+            return res;
+        }
+    }
+
+    // Inside viewport and strictly below the last visible row -> tail append / move to end.
+    res.targetSlotIdx = -1;
+    res.barY          = rows.back().y;
+    const bool alreadyAtEnd = samePane && dragSourceSlotIdx >= 0 && dragSourceSlotIdx == lastOrderedSlotIdx;
+    res.showBar       = !alreadyAtEnd;
+    return res;
 }
 
 } // namespace wse2inv

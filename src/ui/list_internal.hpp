@@ -21,8 +21,8 @@ namespace wse2inv::list_ui {
 inline constexpr int32_t kViewportRows       = 8;
 inline constexpr int32_t kNumCategories      = 5;
 inline constexpr int32_t kNumStatCells       = 10;
-inline constexpr int32_t kNumHelpLines       = 11;
-inline constexpr int32_t kHelpBattleHdrIdx   = 8;
+inline constexpr int32_t kMaxHelpLines       = 15;
+inline constexpr int32_t kMaxHelpDividers    = 3;
 inline constexpr int32_t kDropdownMaxVisible = 15;
 
 inline constexpr float kRarityBorderH        = 0.0028f;
@@ -139,6 +139,8 @@ inline constexpr uint32_t kTintDropBtnOpenHover   = 0xFFECD5A6U;
 inline constexpr uint32_t kTintBtnDisabled        = 0x99B9A582U;
 inline constexpr uint32_t kTintHelpActive         = 0xFF4B3119U;
 inline constexpr uint32_t kTintHelpActiveHover    = 0xFF5E3F22U;
+inline constexpr uint32_t kColorHelpBadgeFill     = 0xFFB83022U;
+inline constexpr uint32_t kColorHelpBadgeBorder   = 0xFFF4DCB0U;
 inline constexpr uint32_t kTintCancelRed          = 0xFF84241DU;
 inline constexpr uint32_t kTintCancelHover        = 0xFF9C2E25U;
 inline constexpr uint32_t kTintCancelDown         = 0xFF661A14U;
@@ -283,23 +285,26 @@ struct RowWidgetSlot {
     bool                   boundIncoming = false;
     ModifierTier           boundTier     = ModifierTier::Plain;
     uint64_t               boundKey64    = 0;
+    int32_t                boundSlotIdx  = -1;
 };
 
 struct BatchDrawerWidgets {
-    RglWidget*             bgPanel          = nullptr;
-    RglSimpleButtonWidget* minusBtn         = nullptr;
-    RglSliderWidget*       slider           = nullptr;
-    RglSimpleButtonWidget* plusBtn          = nullptr;
-    RglTextBoxWidget*      numBox           = nullptr;
-    RglSimpleButtonWidget* confirmBtn       = nullptr;
-    bool                   visible          = false;
-    bool                   prevNumFocus     = false;
-    bool                   lmbDownInside    = false;
-    uint64_t               targetKey64      = 0;
-    bool                   targetIsIncoming = false;
-    int32_t                curQty           = 1;
-    int32_t                maxQty           = 1;
-    int32_t                wheelAccum       = 0;
+    RglWidget*             bgPanel             = nullptr;
+    RglSimpleButtonWidget* minusBtn            = nullptr;
+    RglSliderWidget*       slider              = nullptr;
+    RglSimpleButtonWidget* plusBtn             = nullptr;
+    RglTextBoxWidget*      numBox              = nullptr;
+    RglSimpleButtonWidget* confirmBtn          = nullptr;
+    bool                   visible             = false;
+    bool                   prevNumFocus        = false;
+    bool                   lmbDownInside       = false;
+    uint64_t               targetKey64         = 0;
+    bool                   targetIsIncoming    = false;
+    int32_t                targetSlotIdx       = -1;
+    int32_t                insertBeforeSlotIdx = -1;
+    int32_t                curQty              = 1;
+    int32_t                maxQty              = 1;
+    int32_t                wheelAccum          = 0;
     float                  x = 0.0f, y = 0.0f, w = 0.0f, h = kDrawerH;
 };
 
@@ -335,6 +340,7 @@ struct PaneColumnGeom {
 
 struct PaneState {
     bool                       isRightPane           = false;
+    bool                       orderedSlotMode       = false;
     int32_t                    troopNo               = -1;
     float                      paneX                 = 0.0f;
     float                      paneW                 = kSidePaneW;
@@ -364,6 +370,7 @@ struct PaneState {
     int32_t                    hoveredRowIdx         = -1;
     uint64_t                   selectedKey64         = 0;
     bool                       selectedIsIncoming    = false;
+    int32_t                    selectedSlotIdx       = -1;
     bool                       pendingScrollToBottom = false;
 
     std::vector<VisualItemRow> allRows;
@@ -412,7 +419,8 @@ struct ListWindowState {
     int32_t            dropdownScroll          = 0;
     int32_t            dropdownWheelAccum      = 0;
     bool               helpOpen                = false;
-    bool               lastHelpBtnActive       = false;
+    int32_t            lastHelpBtnVisual       = -1;
+    int32_t            leftFooterHintKind      = 0;
     int32_t            lastDropBtnState        = -1;
     bool               doneBtnEnabled          = true;
     int32_t            lastPaymentBarState     = -1;
@@ -421,6 +429,8 @@ struct ListWindowState {
     bool               dirtyRefresh            = false;
     bool               hadHoveredItem          = false;
     uint32_t           lastLeftTitleGen        = 0;
+    bool               leftOrderedSlots        = false;
+    uint32_t           lastLeftOrderedGen      = 0;
     bool               hadItemTooltip          = false;
     bool               charDragging            = false;
     bool               charDragRotated         = false;
@@ -458,11 +468,13 @@ struct ListWindowState {
     bool               dragFromRightPane       = false;
     bool               dragFromEquipSlot       = false;
     bool               dragIsIncoming          = false;
+    int32_t            dragSourceSlotIdx       = -1;
     int32_t            dragEquipSlot           = -1;
     int32_t            dragOwnerTroopNo        = 0;
     uint64_t           dragExactKey64          = 0;
     MbItem             dragItem{-1, 0};
     RglVector2         dragStartPos{0.0f, 0.0f};
+    float              dragAutoScrollAccum     = 0.0f;
 
     PaneState          leftPane{};
     PaneState          rightPane{};
@@ -509,9 +521,10 @@ struct ListWindowState {
 
     // Corner ? help button & popover
     RglSimpleButtonWidget* helpBtn          = nullptr;
+    RglWidget*             helpBadge        = nullptr;
     RglWidget*             helpBg           = nullptr;
-    RglWidget*             helpDividers[2]{};
-    RglWidget*             helpLines[kNumHelpLines]{};
+    RglWidget*             helpDividers[kMaxHelpDividers]{};
+    RglWidget*             helpLines[kMaxHelpLines]{};
 
     // Bottom net trade payment strip + 3 beveled buttons
     RglWidget*             paymentBg        = nullptr;
@@ -524,6 +537,7 @@ struct ListWindowState {
     RglWidget*             dragGhostIcon    = nullptr;
     RglWidget*             dragPaneHiLeft   = nullptr;
     RglWidget*             dragPaneHiRight  = nullptr;
+    RglWidget*             dragInsertBar    = nullptr;
     RglWidget*             dragEquipHiFrames[9]{};
 
     // Mod script caches (-2 = uncached, -1 = missing, >=0 = valid)
@@ -721,7 +735,8 @@ void RollbackAllSessionChanges(ListWindowState& st, MbInventoryWindow* win);
 
 int32_t TransferRowItems(ListWindowState& st, MbInventoryWindow* win,
                          PaneState& srcPane, PaneState& dstPane,
-                         const VisualItemRow& row, int32_t requestedQty);
+                         const VisualItemRow& row, int32_t requestedQty,
+                         int32_t insertBeforeSlotIdx = -1);
 bool EquipRowToCenterTroop(ListWindowState& st, MbInventoryWindow* win,
                            PaneState& srcPane, const VisualItemRow& row,
                            int32_t explicitSlot = -1);
@@ -733,7 +748,8 @@ bool SwapCenterWeaponSlots(ListWindowState& st, MbInventoryWindow* win,
 void CloseBatchDrawer(PaneState& pane);
 void RefreshBatchDrawerLimits(ListWindowState& st, MbInventoryWindow* win, PaneState& pane);
 void OpenStackedBatchDrawer(ListWindowState& st, MbInventoryWindow* win,
-                            PaneState& pane, const VisualItemRow& row);
+                            PaneState& pane, const VisualItemRow& row,
+                            int32_t insertBeforeSlotIdx = -1);
 
 void HideDragVisuals(ListWindowState& st);
 void CancelCustomDrag(ListWindowState& st);
@@ -764,8 +780,20 @@ void EnsureListUiConstructed(ListWindowState& st, MbInventoryWindow* win);
 // list_render_pane.cpp — Side-Pane Data Binding, Viewport & Footer Sync
 // ===========================================================================
 
+inline bool IsSameRowIdentity(const PaneState& pane,
+                              const VisualItemRow& row,
+                              uint64_t key64,
+                              bool isIncoming,
+                              int32_t slotIdx) {
+    if (pane.orderedSlotMode && slotIdx >= 0) {
+        return row.exactKey64 == key64 &&
+               !row.sourceSlots.empty() && row.sourceSlots[0] == slotIdx;
+    }
+    return row.exactKey64 == key64 && row.isSessionIncoming == isIncoming;
+}
+
 PaneScrollMetrics    GetPaneScrollMetrics(const PaneState& pane);
-const VisualItemRow* FindRowByKey(const PaneState& pane, uint64_t exactKey64, bool isIncoming);
+const VisualItemRow* FindRowByKey(const PaneState& pane, uint64_t exactKey64, bool isIncoming, int32_t slotIdx = -1);
 void ApplyRowHoverVisual(PaneState& pane, int32_t rowIdx, bool hovered);
 void RebuildPaneRows(ListWindowState& st, PaneState& pane, MbInventoryWindow* win);
 void UpdatePaneWidgets(ListWindowState& st, PaneState& pane, MbInventoryWindow* win);
@@ -794,7 +822,9 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
                       bool& ioEscConsumed, bool& ioAnySbConsumed,
                       bool& ioDrawerInteracted);
 void UpdateDragActivationAndVisuals(ListWindowState& st, MbInventoryWindow* win,
-                                    const RglInputManager* input, const RglVector2& cursor);
+                                    const RglInputManager* input, const RglVector2& cursor,
+                                    float dt);
+void SyncLeftOrderedDragInsertBar(ListWindowState& st, const RglVector2& cursor);
 void ProcessCenterAndDragInput(ListWindowState& st, MbInventoryWindow* win,
                                const RglInputManager* input, const RglVector2& cursor,
                                int32_t scrollDelta, bool boxConsumedEsc,

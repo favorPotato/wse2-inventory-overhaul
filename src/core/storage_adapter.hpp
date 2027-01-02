@@ -53,6 +53,13 @@ public:
     // Removes up to count items matching exact 64-bit key (itemNo, itemFlags). Returns actual removed.
     virtual int32_t removeByExactKey(int32_t troopNo, int32_t itemNo, uint32_t itemFlags, int32_t count) = 0;
 
+    // Ordered-slot operations (opcode 4011 left-pane ordered mode).
+    virtual bool reorderOrderedSlot(int32_t troopNo, int32_t srcSlotIdx, int32_t dstSlotIdx,
+                                    int32_t* outNewSlotIdx = nullptr) = 0;
+    virtual int32_t addItemsOrdered(int32_t troopNo, int32_t itemNo, uint32_t itemFlags,
+                                    int32_t count, int32_t insertBeforeSlotIdx) = 0;
+    virtual int32_t removeFromSlot(int32_t troopNo, int32_t slotIdx, int32_t count) = 0;
+
     // Equips 1 item matching exact (itemNo, itemFlags) from troop's inventory into equipSlot (0..9).
     // Any previously equipped item in equipSlot is returned to troop's inventory.
     // Returns true on success.

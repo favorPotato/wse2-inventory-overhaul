@@ -39,6 +39,10 @@ ui_inv_help_ctrl_click|Ctrl + Click - Transfer stack
 ui_inv_help_equip|Right-click / Drag gear - Equip or unequip
 ui_inv_help_click_weapon|Click equipped weapon - Switch comparison target
 ui_inv_help_switch_comp|Q / E - Switch companion
+ui_inv_help_queue_section|Queue Sorting
+ui_inv_help_ordered_drag|Drag item - Reorder or insert at position
+ui_inv_help_ordered_keys|Up / Down - Move selected item
+ui_inv_help_ordered_keys_shift|Shift + Up / Down - Move to top or bottom
 ui_inv_help_battle_rules|Battle Rules
 ui_inv_help_battle_lock|Cannot switch companion or mount during battle
 ui_inv_help_battle_revert|Battle baggage changes apply to this battle only and revert afterward
@@ -48,3 +52,5 @@ ui_inv_stat_ammo|Ammo
 ui_inv_stat_shot_speed|Shot Speed
 ui_inv_locked_unlock_tip|Locked (click to unlock)
 ui_inv_cat_total_items|Total items: %d
+ui_inv_footer_queue_hint|Drag or Up / Down to sort
+ui_inv_footer_battle_hint|Battle changes revert after

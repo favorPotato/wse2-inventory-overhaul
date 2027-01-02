@@ -39,6 +39,10 @@ ui_inv_help_ctrl_click|Ctrl + Tık - Tüm yığını aktarın
 ui_inv_help_equip|Sağ tık / Ekipmanı sürükleyin - Kuşanın veya çıkarın
 ui_inv_help_click_weapon|Kuşanılmış silaha tıklayın - Karşılaştırma hedefini değiştirin
 ui_inv_help_switch_comp|Q / E - Yoldaş değiştirin
+ui_inv_help_queue_section|Kuyruk Sırası
+ui_inv_help_ordered_drag|Eşyayı sürükle - Sırayı değiştir veya araya ekle
+ui_inv_help_ordered_keys|Yukarı / Aşağı - Seçili eşyayı taşı
+ui_inv_help_ordered_keys_shift|Shift + Yukarı / Aşağı - Başa veya sona taşı
 ui_inv_help_battle_rules|Savaş Kuralları
 ui_inv_help_battle_lock|Savaş sırasında yoldaş veya binek değiştirilemez
 ui_inv_help_battle_revert|Savaş sandığındaki değişiklikler yalnızca bu savaş için geçerlidir ve ardından geri alınır
@@ -48,3 +52,5 @@ ui_inv_stat_ammo|Mühimmat
 ui_inv_stat_shot_speed|Uçuş Hızı
 ui_inv_locked_unlock_tip|Kilitli (açmak için tıklayın)
 ui_inv_cat_total_items|Toplam eşya: %d
+ui_inv_footer_queue_hint|Sürükle veya Yukarı / Aşağı ile sırala
+ui_inv_footer_battle_hint|Değişiklikler savaş sonrası geri alınır

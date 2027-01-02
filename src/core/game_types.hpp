@@ -618,6 +618,8 @@ constexpr uint32_t kKeyLAlt        = 0x38;
 constexpr uint32_t kKeyNumpadEnter = 0x9C;
 constexpr uint32_t kKeyRCtrl       = 0x9D;
 constexpr uint32_t kKeyRAlt        = 0xB8;
+constexpr uint32_t kKeyUp          = 0xC8;
+constexpr uint32_t kKeyDown        = 0xD0;
 constexpr uint32_t kKeyLmb         = 0xE0;
 constexpr uint32_t kKeyRmb         = 0xE1;
 

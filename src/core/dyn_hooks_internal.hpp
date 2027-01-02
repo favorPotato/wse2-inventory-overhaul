@@ -43,7 +43,7 @@ inline void AssertVanilla96Empty(const MbTroopInventory& inv, const char* contex
 inline void AssertVanilla96Empty(const MbTroopInventory&, const char*) {}
 #endif
 
-// Resets transient session globals (opcodes 4006/4007/4008) on game unload.
+// Resets transient session globals (opcodes 4006/4007/4008/4011) on game unload.
 void ResetTransientSessionState();
 
 // Mid-function x64 stub installers (src/core/dyn_mid_stubs.cpp)

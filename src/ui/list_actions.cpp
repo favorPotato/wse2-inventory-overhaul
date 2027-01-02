@@ -324,9 +324,13 @@ int32_t TransferRowItems(ListWindowState& st,
                          PaneState& srcPane,
                          PaneState& dstPane,
                          const VisualItemRow& row,
-                         int32_t requestedQty) {
+                         int32_t requestedQty,
+                         int32_t insertBeforeSlotIdx) {
     IInventoryStorageAdapter* adapter = GetActiveStorageAdapter();
     if (!adapter || !win || requestedQty <= 0) return 0;
+
+    const bool srcOrdered = (!srcPane.isRightPane && st.leftOrderedSlots);
+    const bool dstOrdered = (!dstPane.isRightPane && st.leftOrderedSlots);
 
     const bool dstFinite = !g_config.use_dynamic_inventory;
     const int32_t dstFree = adapter->getFreeSlots(dstPane.troopNo);
@@ -345,22 +349,50 @@ int32_t TransferRowItems(ListWindowState& st,
 
     const bool isTrade = (st.originalMode == kInvModeTrade);
     const bool isPlayerSelling = srcPane.isRightPane;
+    const int32_t srcSlotIdx = row.sourceSlots.empty() ? -1 : row.sourceSlots[0];
+    StorageSnapshot srcOrderedSnap{};
+    const bool hasSrcOrderedSnap = (srcOrdered && srcSlotIdx >= 0);
+    if (hasSrcOrderedSnap) {
+        srcOrderedSnap = adapter->captureSnapshot(srcPane.troopNo);
+    }
 
-    const int32_t actualMoved = adapter->removeByExactKey(srcPane.troopNo, row.itemId, row.itemFlags, qty);
+    const int32_t actualMoved = hasSrcOrderedSnap
+        ? adapter->removeFromSlot(srcPane.troopNo, srcSlotIdx, qty)
+        : adapter->removeByExactKey(srcPane.troopNo, row.itemId, row.itemFlags, qty);
     if (actualMoved <= 0) {
         return 0;
     }
-    const int32_t actualAdded = adapter->addItems(dstPane.troopNo, row.itemId, row.itemFlags, actualMoved);
+    const int32_t actualAdded = dstOrdered
+        ? adapter->addItemsOrdered(dstPane.troopNo, row.itemId, row.itemFlags, actualMoved, insertBeforeSlotIdx)
+        : adapter->addItems(dstPane.troopNo, row.itemId, row.itemFlags, actualMoved);
     if (actualAdded < actualMoved) {
-        adapter->addItems(srcPane.troopNo, row.itemId, row.itemFlags, actualMoved - actualAdded);
+        if (hasSrcOrderedSnap) {
+            adapter->restoreSnapshot(srcPane.troopNo, srcOrderedSnap);
+            if (actualAdded > 0) {
+                adapter->removeFromSlot(srcPane.troopNo, srcSlotIdx, actualAdded);
+            }
+        } else {
+            adapter->addItems(srcPane.troopNo, row.itemId, row.itemFlags, actualMoved - actualAdded);
+        }
     }
     if (actualAdded <= 0) {
         return 0;
     }
 
-    st.incomingTracker.recordTransfer(srcPane.isRightPane, row.exactKey64, actualAdded);
-    if (st.incomingTracker.getEntry(dstPane.isRightPane, row.exactKey64).qty > 0) {
+    if (srcOrdered) {
+        if (srcPane.selectedSlotIdx >= 0 && !row.sourceSlots.empty() &&
+            srcPane.selectedSlotIdx == row.sourceSlots[0] && actualAdded >= row.quantity) {
+            srcPane.selectedSlotIdx = -1;
+        }
+        st.incomingTracker.addToPane(true, row.exactKey64, actualAdded);
         dstPane.pendingScrollToBottom = true;
+    } else if (dstOrdered) {
+        st.incomingTracker.consumeFromPane(true, row.exactKey64, actualAdded);
+    } else {
+        st.incomingTracker.recordTransfer(srcPane.isRightPane, row.exactKey64, actualAdded);
+        if (st.incomingTracker.getEntry(dstPane.isRightPane, row.exactKey64).qty > 0) {
+            dstPane.pendingScrollToBottom = true;
+        }
     }
 
     if (isTrade) {
@@ -406,7 +438,8 @@ bool EquipRowToCenterTroop(ListWindowState& st,
     const MbItem displaced = centerTroop->equipment().m_items[targetSlot];
 
     const bool buyingFromMerchant = (!srcPane.isRightPane && st.originalMode == kInvModeTrade);
-    if (!buyingFromMerchant && srcPane.troopNo == st.centerTroopNo) {
+    const bool srcOrdered = (!srcPane.isRightPane && st.leftOrderedSlots);
+    if (!buyingFromMerchant && srcPane.troopNo == st.centerTroopNo && !srcOrdered) {
         if (!adapter->equipByExactKey(st.centerTroopNo, row.itemId, row.itemFlags, targetSlot)) return false;
     } else {
         if (buyingFromMerchant &&
@@ -419,12 +452,25 @@ bool EquipRowToCenterTroop(ListWindowState& st,
             adapter->getFreeSlots(st.rightPane.troopNo) <= 0) {
             return false;
         }
-        if (adapter->removeByExactKey(srcPane.troopNo, row.itemId, row.itemFlags, 1) < 1) {
+        const int32_t srcSlotIdx = row.sourceSlots.empty() ? -1 : row.sourceSlots[0];
+        StorageSnapshot srcOrderedSnap{};
+        const bool hasSrcOrderedSnap = (srcOrdered && srcSlotIdx >= 0);
+        if (hasSrcOrderedSnap) {
+            srcOrderedSnap = adapter->captureSnapshot(srcPane.troopNo);
+        }
+        const int32_t removed = hasSrcOrderedSnap
+            ? adapter->removeFromSlot(srcPane.troopNo, srcSlotIdx, 1)
+            : adapter->removeByExactKey(srcPane.troopNo, row.itemId, row.itemFlags, 1);
+        if (removed < 1) {
             return false;
         }
         if (displaced.isValid() &&
             adapter->addItems(st.rightPane.troopNo, displaced.m_itemKindNo, displaced.m_itemFlags, 1) < 1) {
-            adapter->addItems(srcPane.troopNo, row.itemId, row.itemFlags, 1);
+            if (hasSrcOrderedSnap) {
+                adapter->restoreSnapshot(srcPane.troopNo, srcOrderedSnap);
+            } else {
+                adapter->addItems(srcPane.troopNo, row.itemId, row.itemFlags, 1);
+            }
             return false;
         }
         centerTroop->equipment().m_items[targetSlot] = item;
@@ -476,12 +522,16 @@ bool UnequipCenterSlotToPane(ListWindowState& st,
         return false;
     }
 
-    if (adapter->addItems(dstPane.troopNo, movedEq.m_itemKindNo, movedEq.m_itemFlags, 1) < 1) {
+    const bool dstOrdered = (!dstPane.isRightPane && st.leftOrderedSlots);
+    const int32_t added = dstOrdered
+        ? adapter->addItemsOrdered(dstPane.troopNo, movedEq.m_itemKindNo, movedEq.m_itemFlags, 1, -1)
+        : adapter->addItems(dstPane.troopNo, movedEq.m_itemKindNo, movedEq.m_itemFlags, 1);
+    if (added < 1) {
         return false;
     }
     eq = MbItem{-1, 0};
 
-    bool addLeftIncoming = !dstPane.isRightPane;
+    bool addLeftIncoming = !dstPane.isRightPane && !dstOrdered;
     if (sellingToMerchant) {
         const ItemMeta meta = QueryEngineItemMeta(movedEq.m_itemKindNo, movedEq.m_itemFlags);
         const int32_t vanillaPack = QueryVanillaBuySellPrice(movedEq, st.leftPane.troopNo, true, false, true);
@@ -491,7 +541,7 @@ bool UnequipCenterSlotToPane(ListWindowState& st,
         win->totalCost() = st.tradeLedger.totalCost();
         DispatchTradePlanScripts(movedEq.m_itemKindNo, false, plan);
         // Only highlight in merchant incoming section when fresh units were sold (not pure return offset).
-        addLeftIncoming = (plan.freshUnits > 0);
+        addLeftIncoming = !dstOrdered && (plan.freshUnits > 0);
     }
     if (addLeftIncoming) {
         st.incomingTracker.addToPane(false, movedEq.exactKey64(), 1);
@@ -534,10 +584,12 @@ bool SwapCenterWeaponSlots(ListWindowState& st, MbInventoryWindow* win, int32_t 
 
 void CloseBatchDrawer(PaneState& pane) {
     auto& d = pane.drawer;
-    d.visible      = false;
-    d.prevNumFocus = false;
-    d.lmbDownInside = false;
-    d.wheelAccum   = 0;
+    d.visible             = false;
+    d.prevNumFocus        = false;
+    d.lmbDownInside       = false;
+    d.targetSlotIdx       = -1;
+    d.insertBeforeSlotIdx = -1;
+    d.wheelAccum          = 0;
     if (d.numBox) {
         if (d.numBox->focused()) {
             d.numBox->loseFocus();
@@ -573,7 +625,7 @@ void RefreshBatchDrawerLimits(ListWindowState& st, MbInventoryWindow* win, PaneS
         return;
     }
 
-    const VisualItemRow* r = FindRowByKey(pane, d.targetKey64, d.targetIsIncoming);
+    const VisualItemRow* r = FindRowByKey(pane, d.targetKey64, d.targetIsIncoming, d.targetSlotIdx);
     PaneState& dstPane = pane.isRightPane ? st.leftPane : st.rightPane;
     if (!r || r->quantity <= 1 || IsRowTransferBlocked(st, pane, dstPane, *r)) {
         CloseBatchDrawer(pane);
@@ -605,7 +657,8 @@ void RefreshBatchDrawerLimits(ListWindowState& st, MbInventoryWindow* win, PaneS
     }
 }
 
-void OpenStackedBatchDrawer(ListWindowState& st, MbInventoryWindow* win, PaneState& pane, const VisualItemRow& row) {
+void OpenStackedBatchDrawer(ListWindowState& st, MbInventoryWindow* win, PaneState& pane,
+                            const VisualItemRow& row, int32_t insertBeforeSlotIdx) {
     if (row.quantity <= 1) return;
     IInventoryStorageAdapter* adapter = GetActiveStorageAdapter();
     if (!adapter || !win) return;
@@ -623,20 +676,22 @@ void OpenStackedBatchDrawer(ListWindowState& st, MbInventoryWindow* win, PaneSta
     CloseBatchDrawer(dstPane);
 
     auto& d = pane.drawer;
-    d.visible          = true;
-    d.prevNumFocus     = false;
-    d.lmbDownInside    = false;
-    d.wheelAccum       = 0;
-    d.targetKey64      = row.exactKey64;
-    d.targetIsIncoming = row.isSessionIncoming;
-    d.maxQty           = lim.maxCount;
-    d.curQty           = lim.maxCount;
+    d.visible             = true;
+    d.prevNumFocus        = false;
+    d.lmbDownInside       = false;
+    d.wheelAccum          = 0;
+    d.targetKey64         = row.exactKey64;
+    d.targetIsIncoming    = row.isSessionIncoming;
+    d.targetSlotIdx       = (pane.orderedSlotMode && !row.sourceSlots.empty()) ? row.sourceSlots[0] : -1;
+    d.insertBeforeSlotIdx = insertBeforeSlotIdx;
+    d.maxQty              = lim.maxCount;
+    d.curQty              = lim.maxCount;
 
     // If the selected row is at the bottom-most visible slot, scroll down 1 so the inline
     // drawer opens directly beneath it inside the list viewport without covering the footer.
     for (int32_t idx = 0; idx < static_cast<int32_t>(pane.filteredRows.size()); ++idx) {
         const auto& fr = pane.filteredRows[static_cast<size_t>(idx)];
-        if (fr.exactKey64 == row.exactKey64 && fr.isSessionIncoming == row.isSessionIncoming) {
+        if (IsSameRowIdentity(pane, fr, row.exactKey64, row.isSessionIncoming, d.targetSlotIdx)) {
             const int32_t rel = idx - pane.scrollTop;
             if (rel >= kViewportRows - 1) {
                 pane.scrollTop = std::max(0, idx - (kViewportRows - 2));
@@ -677,14 +732,17 @@ void HideDragVisuals(ListWindowState& st) {
     if (st.dragGhostIcon)   st.dragGhostIcon->hide();
     if (st.dragPaneHiLeft)  st.dragPaneHiLeft->hide();
     if (st.dragPaneHiRight) st.dragPaneHiRight->hide();
+    if (st.dragInsertBar)   st.dragInsertBar->hide();
     for (int s = 0; s < 9; ++s) {
         if (st.dragEquipHiFrames[s]) st.dragEquipHiFrames[s]->hide();
     }
 }
 
 void CancelCustomDrag(ListWindowState& st) {
-    st.dragPending    = false;
-    st.customDragging = false;
+    st.dragPending       = false;
+    st.customDragging    = false;
+    st.dragSourceSlotIdx   = -1;
+    st.dragAutoScrollAccum = 0.0f;
     HideDragVisuals(st);
 }
 
@@ -708,6 +766,10 @@ void CloseInventoryWindowCleanly(ListWindowState& st, MbInventoryWindow* win, bo
     ClearHoverTooltipContext();
     RestoreNativeTooltipStyle();
     SetInventoryLeftTitleOverride("");
+    SetInventoryLeftOrderedSlotsOverride(false);
+    st.leftOrderedSlots         = false;
+    st.leftPane.orderedSlotMode = false;
+    st.leftPane.troopNo         = -1;
     if (st.wasEquipOtherMode) {
         win->otherTroopNo() = st.originalOtherTroopNo;
     }

@@ -117,6 +117,37 @@ public:
         return removed;
     }
 
+    bool reorderOrderedSlot(int32_t troopNo, int32_t srcSlotIdx, int32_t dstSlotIdx,
+                            int32_t* outNewSlotIdx = nullptr) override {
+        MbGame* game = GetGame();
+        MbTroop* troop = game ? game->getTroopSafe(troopNo) : nullptr;
+        if (!troop) return false;
+        const int32_t cap = std::min(getMaxSlots(troopNo), kVanillaMaxInvSlots);
+        return ReorderOrderedVanillaInv(troop->inventory().m_items, cap, srcSlotIdx, dstSlotIdx, outNewSlotIdx);
+    }
+
+    int32_t addItemsOrdered(int32_t troopNo, int32_t itemNo, uint32_t itemFlags,
+                            int32_t count, int32_t insertBeforeSlotIdx) override {
+        MbGame* game = GetGame();
+        MbTroop* troop = game ? game->getTroopSafe(troopNo) : nullptr;
+        if (!troop) return 0;
+        const int32_t cap = std::min(getMaxSlots(troopNo), kVanillaMaxInvSlots);
+        return InsertOrderedVanillaInv(troop->inventory().m_items, cap, itemNo, itemFlags, count, insertBeforeSlotIdx);
+    }
+
+    int32_t removeFromSlot(int32_t troopNo, int32_t slotIdx, int32_t count) override {
+        if (slotIdx < 0 || count <= 0) return 0;
+        MbGame* game = GetGame();
+        MbTroop* troop = game ? game->getTroopSafe(troopNo) : nullptr;
+        if (!troop) return 0;
+        const int32_t cap = std::min(getMaxSlots(troopNo), kVanillaMaxInvSlots);
+        if (slotIdx >= cap) return 0;
+        MbItem& slot = troop->inventory().m_items[slotIdx];
+        if (!slot.isValid()) return 0;
+        slot = MbItem{-1, 0};
+        return 1;
+    }
+
     bool equipByExactKey(int32_t troopNo, int32_t itemNo, uint32_t itemFlags, int32_t equipSlot) override {
         if (itemNo < 0 || equipSlot < 0 || equipSlot >= kNumEquipSlots) return false;
         MbGame* game = GetGame();

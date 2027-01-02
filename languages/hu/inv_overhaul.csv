@@ -39,6 +39,10 @@ ui_inv_help_ctrl_click|Ctrl + kattintás - Teljes köteg áthelyezése
 ui_inv_help_equip|Jobb kattintás / Felszerelés húzása - Felvétel vagy levétel
 ui_inv_help_click_weapon|Kattintás felszerelt fegyverre - Összehasonlított tárgy váltása
 ui_inv_help_switch_comp|Q / E - Társ váltása
+ui_inv_help_queue_section|Sorrend
+ui_inv_help_ordered_drag|Tárgy húzása - Sorrend módosítása vagy beszúrás
+ui_inv_help_ordered_keys|Fel / Le - Kijelölt tárgy mozgatása
+ui_inv_help_ordered_keys_shift|Shift + Fel / Le - Mozgatás elejére vagy végére
 ui_inv_help_battle_rules|Csataszabályok
 ui_inv_help_battle_lock|Csata közben nem lehet társat vagy hátast váltani
 ui_inv_help_battle_revert|A csatatéri poggyász módosításai csak erre a csatára érvényesek, utána visszaállnak
@@ -48,3 +52,5 @@ ui_inv_stat_ammo|Lőszer
 ui_inv_stat_shot_speed|Lövedéksebesség
 ui_inv_locked_unlock_tip|Zárolva (kattints a feloldáshoz)
 ui_inv_cat_total_items|Összes darab: %d
+ui_inv_footer_queue_hint|Húzással vagy Fel / Le rendezhető
+ui_inv_footer_battle_hint|Csata után visszaáll az eredeti

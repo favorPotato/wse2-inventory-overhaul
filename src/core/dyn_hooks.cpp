@@ -22,6 +22,7 @@ namespace {
 StatusBarOverride        g_statusBarOverride{};
 StatusBarTooltipOverride g_statusBarTooltipOverride{};
 LeftTitleOverride        g_leftTitleOverride{};
+LeftOrderedSlotsOverride g_leftOrderedSlotsOverride{};
 
 } // namespace
 
@@ -33,6 +34,9 @@ void ResetTransientSessionState() {
     g_leftTitleOverride.active = false;
     g_leftTitleOverride.text.clear();
     ++g_leftTitleOverride.generation;
+    g_leftOrderedSlotsOverride.active        = false;
+    g_leftOrderedSlotsOverride.targetTroopNo = -1;
+    ++g_leftOrderedSlotsOverride.generation;
     g_nextLootIsChest  = false;
     g_nextChestTroopNo = -1;
 }
@@ -100,6 +104,22 @@ void SetInventoryLeftTitleOverride(const char* text) {
 
 LeftTitleOverride GetInventoryLeftTitleOverride() {
     return g_leftTitleOverride;
+}
+
+void SetInventoryLeftOrderedSlotsOverride(bool enabled, int32_t targetTroopNo) {
+    g_leftOrderedSlotsOverride.active        = enabled;
+    g_leftOrderedSlotsOverride.targetTroopNo = enabled ? targetTroopNo : -1;
+    ++g_leftOrderedSlotsOverride.generation;
+}
+
+LeftOrderedSlotsOverride GetInventoryLeftOrderedSlotsOverride() {
+    return g_leftOrderedSlotsOverride;
+}
+
+bool IsPreOpenOrderedNoMergeTroop(int32_t troopNo) {
+    return troopNo >= 0 &&
+           g_leftOrderedSlotsOverride.active &&
+           g_leftOrderedSlotsOverride.targetTroopNo == troopNo;
 }
 
 void RequestOpenInventoryChest(int32_t chestTroopNo) {
@@ -239,7 +259,7 @@ bool TakeOneFromDynSlot(int32_t troopNo, int32_t invIdx, MbItem& outItem) {
 void InstallConfiguredFeatureHooks() {
     dyn_internal::HookInstallStats stats{};
 
-    // 0. Unconditional thin executeWSE dispatch (4009 always active; 4008/4010 gated on
+    // 0. Unconditional thin executeWSE dispatch (4009 always active; 4008/4010/4011 gated on
     //    use_list_inventory; 4000..4007 gated on use_dynamic_inventory).
     stats.track("mbStatement::executeWSE", InstallWseOpcodeDispatchHook());
 

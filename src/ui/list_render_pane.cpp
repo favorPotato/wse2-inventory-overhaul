@@ -25,12 +25,13 @@ PaneScrollMetrics GetPaneScrollMetrics(const PaneState& pane) {
                                     kRowStep,
                                     kRowH,
                                     kIncomingGapH,
-                                    kDrawerH);
+                                    kDrawerH,
+                                    pane.orderedSlotMode ? pane.drawer.targetSlotIdx : -1);
 }
 
-const VisualItemRow* FindRowByKey(const PaneState& pane, uint64_t exactKey64, bool isIncoming) {
+const VisualItemRow* FindRowByKey(const PaneState& pane, uint64_t exactKey64, bool isIncoming, int32_t slotIdx) {
     for (const auto& r : pane.filteredRows) {
-        if (r.exactKey64 == exactKey64 && r.isSessionIncoming == isIncoming) return &r;
+        if (IsSameRowIdentity(pane, r, exactKey64, isIncoming, slotIdx)) return &r;
     }
     return nullptr;
 }
@@ -42,7 +43,7 @@ void ApplyRowHoverVisual(PaneState& pane, int32_t rowIdx, bool hovered) {
     const int32_t dataIdx = pane.scrollTop + rowIdx;
     if (dataIdx < 0 || dataIdx >= static_cast<int32_t>(pane.filteredRows.size())) return;
     const VisualItemRow& row = pane.filteredRows[static_cast<size_t>(dataIdx)];
-    const bool selected = (pane.selectedKey64 == row.exactKey64 && pane.selectedIsIncoming == row.isSessionIncoming);
+    const bool selected = IsSameRowIdentity(pane, row, pane.selectedKey64, pane.selectedIsIncoming, pane.selectedSlotIdx);
 
     if (slot.arrowBtn) {
         if (hovered) slot.arrowBtn->show();
@@ -120,9 +121,16 @@ void UpdatePaneHeaderHighlights(PaneState& pane) {
     auto setColSortHighlight = [&](RglSimpleButtonWidget* btn, UiSortKey key,
                                    bool centered, const char* locKey, const char* fallback) {
         if (!btn) return;
-        const bool active = (pane.sortKey == key);
+        const bool sortDisabled = pane.orderedSlotMode;
+        const bool active = !sortDisabled && (pane.sortKey == key);
         const std::string lbl = TrimTrailingSpaces(LocText(locKey, fallback));
-        const uint32_t textCol = active ? kColorInkDark : kColorColHdrIdle;
+        const uint32_t textCol = sortDisabled ? kColorDisabledGray : (active ? kColorInkDark : kColorColHdrIdle);
+        if (sortDisabled) {
+            btn->disable();
+            btn->clearStates();
+        } else {
+            btn->enable();
+        }
         btn->setMesh(4, nullptr);
         btn->meshesInUse()[4] = false;
         btn->setTextColor(textCol);
@@ -217,10 +225,11 @@ void RebuildPaneRows(ListWindowState& st, PaneState& pane, MbInventoryWindow* wi
         raw.push_back(std::move(e));
     });
 
+    pane.orderedSlotMode = (!pane.isRightPane && st.leftOrderedSlots);
     pane.allRows = BuildVisualRows(raw, pane.isRightPane ? &st.lockSet : nullptr,
-                                   &st.incomingTracker, pane.isRightPane);
+                                   &st.incomingTracker, pane.isRightPane, pane.orderedSlotMode);
     pane.filteredRows = FilterAndSortRows(pane.allRows, pane.category, pane.searchText,
-                                          pane.sortKey, pane.sortAsc, pane.isRightPane);
+                                          pane.sortKey, pane.sortAsc, pane.isRightPane, pane.orderedSlotMode);
 
     const PaneScrollMetrics metrics = GetPaneScrollMetrics(pane);
     if (pane.pendingScrollToBottom) {
@@ -310,6 +319,7 @@ void UpdatePaneWidgets(ListWindowState& st, PaneState& pane, MbInventoryWindow* 
         slot.boundSelected = false;
         slot.boundIncoming = false;
         slot.boundKey64    = 0;
+        slot.boundSlotIdx  = -1;
         if (slot.hitBtn)      slot.hitBtn->hide();
         if (slot.dividerLine) slot.dividerLine->hide();
         if (slot.incomingBar) slot.incomingBar->hide();
@@ -357,9 +367,10 @@ void UpdatePaneWidgets(ListWindowState& st, PaneState& pane, MbInventoryWindow* 
 
         PositionRowSlotY(pane, slot, rowY);
 
-        const bool selected    = (pane.selectedKey64 == row.exactKey64 &&
-                                  pane.selectedIsIncoming == row.isSessionIncoming);
-        const bool keyChanged  = (!slot.boundValid || slot.boundKey64 != row.exactKey64);
+        const int32_t rowSlotIdx = row.sourceSlots.empty() ? -1 : row.sourceSlots[0];
+        const bool selected    = IsSameRowIdentity(pane, row, pane.selectedKey64, pane.selectedIsIncoming, pane.selectedSlotIdx);
+        const bool keyChanged  = (!slot.boundValid || slot.boundKey64 != row.exactKey64 ||
+                                  (pane.orderedSlotMode && slot.boundSlotIdx != rowSlotIdx));
         const bool lockChanged = (!slot.boundValid || slot.boundLocked != row.locked);
         const bool tierChanged = (!slot.boundValid || slot.boundTier != row.modifierTier);
         const bool selChanged  = (!slot.boundValid || slot.boundSelected != selected);
@@ -371,6 +382,7 @@ void UpdatePaneWidgets(ListWindowState& st, PaneState& pane, MbInventoryWindow* 
         slot.boundIncoming = row.isSessionIncoming;
         slot.boundTier     = row.modifierTier;
         slot.boundKey64    = row.exactKey64;
+        slot.boundSlotIdx  = rowSlotIdx;
 
         const PaneColumnGeom& g = pane.colGeom;
         const bool hovered = !overHelp && !st.customDragging &&
@@ -392,8 +404,7 @@ void UpdatePaneWidgets(ListWindowState& st, PaneState& pane, MbInventoryWindow* 
             pane.filteredRows[static_cast<size_t>(dataIdx + 1)].isSessionIncoming;
         const bool isDrawerOwner =
             pane.drawer.visible &&
-            pane.drawer.targetKey64 == row.exactKey64 &&
-            pane.drawer.targetIsIncoming == row.isSessionIncoming;
+            IsSameRowIdentity(pane, row, pane.drawer.targetKey64, pane.drawer.targetIsIncoming, pane.drawer.targetSlotIdx);
         const bool canPlaceDrawerBelow = isDrawerOwner && (rowY - kDrawerH - 0.002f >= kListBotY - 0.002f);
 
         if (slot.dividerLine) {
@@ -425,6 +436,9 @@ void UpdatePaneWidgets(ListWindowState& st, PaneState& pane, MbInventoryWindow* 
             slot.nameText->show();
             bool twoLines = false;
             std::string labelSrc = !row.baseName.empty() ? row.baseName : row.displayName;
+            if (pane.orderedSlotMode && row.orderedRank > 0) {
+                labelSrc = "#" + std::to_string(row.orderedRank) + " " + labelSrc;
+            }
             if (row.consumableMax > 0) {
                 char abuf[32]{};
                 std::snprintf(abuf, sizeof(abuf), IsCjkUi() ? " (%d/%d )" : " (%d/%d)",
@@ -685,6 +699,7 @@ void UpdatePaneWidgets(ListWindowState& st, PaneState& pane, MbInventoryWindow* 
             }
         }
     } else {
+        st.leftFooterHintKind = 0;
         if (st.originalMode == kInvModeTrade) {
             footerState = 2;
             if (pane.footerCapText) pane.footerCapText->hide();
@@ -707,7 +722,21 @@ void UpdatePaneWidgets(ListWindowState& st, PaneState& pane, MbInventoryWindow* 
             }
             showFooterWeight();
         } else {
-            if (pane.footerCapText) pane.footerCapText->hide();
+            if (pane.footerCapText) {
+                if (st.leftOrderedSlots || st.isBattleMode) {
+                    st.leftFooterHintKind = st.leftOrderedSlots ? 1 : 2;
+                    const std::string hint = st.leftOrderedSlots
+                        ? TrimTrailingSpaces(LocText("ui_inv_footer_queue_hint", "Drag or Up / Down to sort"))
+                        : TrimTrailingSpaces(LocText("ui_inv_footer_battle_hint", "Battle changes revert after"));
+                    pane.footerCapText->show();
+                    pane.footerCapText->setTextColor(kColorInkSubtle);
+                    FitSingleLineTextToWidget(pane.footerCapText, hint, pane.footerCapW - 0.002f, 0.0148f, 0.72f, aspect);
+                    AlignWidgetTextInkLeft(pane.footerCapText, 0.0f, true);
+                    SetWidgetTooltipSafe(pane.footerCapText, "");
+                } else {
+                    pane.footerCapText->hide();
+                }
+            }
             showFooterWeight();
         }
     }

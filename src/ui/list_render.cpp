@@ -1,4 +1,5 @@
 #include "ui/list_internal.hpp"
+#include "core/dyn_hooks.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -13,17 +14,28 @@ namespace wse2inv::list_ui {
 namespace {
 
 void UpdateHelpBtnVisual(ListWindowState& st, bool active) {
-    if (!st.helpBtn || st.lastHelpBtnActive == active) return;
-    st.lastHelpBtnActive = active;
+    if (!st.helpBtn) return;
+    const bool hasExtra = (st.leftOrderedSlots || st.isBattleMode);
+    const int32_t stateCode = (active ? 2 : 0) | (hasExtra ? 1 : 0);
+    if (st.lastHelpBtnVisual == stateCode) return;
+    st.lastHelpBtnVisual = stateCode;
     const RglVector2 ur = st.helpBtn->upperRight();
     if (active) {
         ApplyButtonStateTints(st.helpBtn, kTintHelpActive, kTintHelpActiveHover, kTintHelpActive);
         SetButtonIconOverlay(st.helpBtn, wse2_inv::assets::UiIcon::HelpQuestion,
                              ur.x, ur.y, 0.0155f, kColorInkLight);
+    } else if (hasExtra) {
+        ApplyButtonStateTints(st.helpBtn, kTintDoneGold, kTintDoneHover, kTintDoneDown);
+        SetButtonIconOverlay(st.helpBtn, wse2_inv::assets::UiIcon::HelpQuestion,
+                             ur.x, ur.y, 0.0155f, kColorDoneInk);
     } else {
         ApplyButtonStateTints(st.helpBtn, kTintBtnWarm, kTintBtnWarmHover, kTintBtnWarmDown);
         SetButtonIconOverlay(st.helpBtn, wse2_inv::assets::UiIcon::HelpQuestion,
                              ur.x, ur.y, 0.0155f, kColorBtnInk);
+    }
+    if (st.helpBadge) {
+        if (hasExtra && !active) st.helpBadge->show();
+        else st.helpBadge->hide();
     }
 }
 
@@ -106,13 +118,13 @@ void SetHelpPopoverVisible(ListWindowState& st, bool vis) {
         if (vis) st.helpBg->show();
         else st.helpBg->hide();
     }
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < kMaxHelpDividers; ++i) {
         if (st.helpDividers[i]) {
             if (vis) st.helpDividers[i]->show();
             else st.helpDividers[i]->hide();
         }
     }
-    for (int i = 0; i < kNumHelpLines; ++i) {
+    for (int i = 0; i < kMaxHelpLines; ++i) {
         if (st.helpLines[i]) {
             if (vis) st.helpLines[i]->show();
             else st.helpLines[i]->hide();
@@ -656,6 +668,11 @@ void RefreshEquipmentGridVisuals(ListWindowState& st, MbInventoryWindow* win) {
 void RefreshAllListUi(ListWindowState& st, MbInventoryWindow* win) {
     if (!win) return;
     st.dirtyRefresh = false;
+    const LeftOrderedSlotsOverride ordOv = GetInventoryLeftOrderedSlotsOverride();
+    st.leftOrderedSlots          = ordOv.active;
+    st.lastLeftOrderedGen        = ordOv.generation;
+    st.leftPane.orderedSlotMode  = ordOv.active;
+    st.rightPane.orderedSlotMode = false;
     NotifyModStatusBarRefresh(st, st.originalMode);
     RebuildPaneRows(st, st.leftPane, win);
     RebuildPaneRows(st, st.rightPane, win);
@@ -663,6 +680,7 @@ void RefreshAllListUi(ListWindowState& st, MbInventoryWindow* win) {
     UpdatePaneWidgets(st, st.leftPane, win);
     UpdatePaneWidgets(st, st.rightPane, win);
     UpdateCenterPaymentAndSwitcher(st, win);
+    UpdateHelpBtnVisual(st, st.helpOpen);
     UpdateEightStatIcons(st, nullptr);
     RefreshEquipmentGridVisuals(st, win);
 }

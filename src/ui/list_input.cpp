@@ -63,6 +63,32 @@ void DrainPaneHeaderStates(PaneState& pane) {
     DrainWidgetStates(pane.colWeightBtn);
 }
 
+OrderedDropBandResult ComputeLeftOrderedDropTarget(const ListWindowState& st,
+                                                   const RglVector2& cursor) {
+    if (!st.leftOrderedSlots) return OrderedDropBandResult{};
+    const PaneState& lp = st.leftPane;
+    std::vector<OrderedDropRowBand> bands;
+    bands.reserve(kViewportRows);
+    for (int32_t i = 0; i < kViewportRows; ++i) {
+        const RowWidgetSlot& s = lp.rows[i];
+        if (!s.boundValid) continue;
+        const int32_t dataIdx = lp.scrollTop + i;
+        if (dataIdx < 0 || dataIdx >= static_cast<int32_t>(lp.filteredRows.size())) continue;
+        const VisualItemRow& row = lp.filteredRows[static_cast<size_t>(dataIdx)];
+        const int32_t rowSlot = row.sourceSlots.empty() ? -1 : row.sourceSlots[0];
+        bands.push_back(OrderedDropRowBand{rowSlot, s.y, s.h});
+    }
+    const bool samePane = !st.dragFromRightPane && !st.dragFromEquipSlot;
+    int32_t lastOrderedSlotIdx = -1;
+    if (!lp.allRows.empty() && !lp.allRows.back().sourceSlots.empty()) {
+        lastOrderedSlotIdx = lp.allRows.back().sourceSlots[0];
+    }
+    return ResolveOrderedListDropTarget(
+        cursor.x, cursor.y,
+        lp.innerX, lp.innerW, kListBotY, kListTopY,
+        bands, samePane, st.dragSourceSlotIdx, lastOrderedSlotIdx);
+}
+
 } // namespace
 
 // ===========================================================================
@@ -177,9 +203,14 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
         pane.prevSearchFocus = focused;
     }
 
-    // 4. Sort header clicks (5 dimensions asc/desc)
+    // 4. Sort header clicks (5 dimensions asc/desc; disabled in ordered-slot mode)
     auto checkSortBtn = [&](RglSimpleButtonWidget* btn, UiSortKey key) {
-        if (!overHelp && btn && btn->checkState(kWidgetStateTriggered)) {
+        if (!btn) return;
+        if (pane.orderedSlotMode) {
+            DrainWidgetStates(btn);
+            return;
+        }
+        if (!overHelp && btn->checkState(kWidgetStateTriggered)) {
             if (pane.sortKey == key) pane.sortAsc = !pane.sortAsc;
             else {
                 pane.sortKey = key;
@@ -262,9 +293,9 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
             }
 
             auto executeDrawerConfirm = [&]() {
-                if (const VisualItemRow* r = FindRowByKey(pane, d.targetKey64, d.targetIsIncoming)) {
+                if (const VisualItemRow* r = FindRowByKey(pane, d.targetKey64, d.targetIsIncoming, d.targetSlotIdx)) {
                     const VisualItemRow copy = *r;
-                    TransferRowItems(st, win, pane, oppPane, copy, d.curQty);
+                    TransferRowItems(st, win, pane, oppPane, copy, d.curQty, d.insertBeforeSlotIdx);
                 }
                 CloseBatchDrawer(pane);
                 ioDrawerInteracted = true;
@@ -472,6 +503,7 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
             st.dragFromRightPane = pane.isRightPane;
             st.dragFromEquipSlot = false;
             st.dragIsIncoming    = rowCopy.isSessionIncoming;
+            st.dragSourceSlotIdx = rowCopy.sourceSlots.empty() ? -1 : rowCopy.sourceSlots[0];
             st.dragOwnerTroopNo  = pane.troopNo;
             st.dragExactKey64    = rowCopy.exactKey64;
             st.dragItem          = MbItem{rowCopy.itemId, rowCopy.itemFlags};
@@ -484,6 +516,7 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
             }
             pane.selectedKey64      = rowCopy.exactKey64;
             pane.selectedIsIncoming = rowCopy.isSessionIncoming;
+            pane.selectedSlotIdx    = rowCopy.sourceSlots.empty() ? -1 : rowCopy.sourceSlots[0];
             if (ctrlDown) {
                 TransferRowItems(st, win, pane, oppPane, rowCopy, rowCopy.quantity);
             } else if (shiftDown) {
@@ -492,8 +525,8 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
                 TransferRowItems(st, win, pane, oppPane, rowCopy, 1);
             } else if (rowCopy.quantity > 1) {
                 if (pane.drawer.visible &&
-                    pane.drawer.targetKey64 == rowCopy.exactKey64 &&
-                    pane.drawer.targetIsIncoming == rowCopy.isSessionIncoming) {
+                    IsSameRowIdentity(pane, rowCopy, pane.drawer.targetKey64,
+                                      pane.drawer.targetIsIncoming, pane.drawer.targetSlotIdx)) {
                     CloseBatchDrawer(pane);
                     ioDrawerInteracted = true;
                 } else {
@@ -514,8 +547,43 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
     }
 }
 
+void SyncLeftOrderedDragInsertBar(ListWindowState& st, const RglVector2& cursor) {
+    if (!st.dragInsertBar) return;
+    if (!st.customDragging || !st.leftOrderedSlots || st.dragFromEquipSlot) {
+        st.dragInsertBar->hide();
+        return;
+    }
+    const bool overLeft = IsPointInRect(cursor, st.leftPane.paneX, kWinBotY, st.leftPane.paneW, kWinH);
+    if (!overLeft) {
+        st.dragInsertBar->hide();
+        return;
+    }
+    const MbItemKind* dragKind = st.dragItem.isValid() ? GetItemKindSafe(st.dragItem.m_itemKindNo) : nullptr;
+    const uint8_t dragItemType = dragKind ? dragKind->itemType() : 0U;
+    const uint8_t dragImod     = st.dragItem.getModifierRaw();
+    const bool chestHorseBlocked = (st.originalMode == kInvModeChest &&
+                                    dragItemType == kItemTypeHorse &&
+                                    !g_config.can_stash_horses);
+    const bool sellCrossImodBlocked = (st.originalMode == kInvModeTrade && dragKind &&
+                                       st.tradeLedger.isCrossImodGoodsBlocked(
+                                           st.dragItem.m_itemKindNo, dragImod, dragItemType, true));
+    const bool canDropLeft = !st.dragFromRightPane || (!chestHorseBlocked && !sellCrossImodBlocked);
+    if (!canDropLeft) {
+        st.dragInsertBar->hide();
+        return;
+    }
+    const OrderedDropBandResult drop = ComputeLeftOrderedDropTarget(st, cursor);
+    if (drop.inViewport && drop.showBar) {
+        st.dragInsertBar->setPosition(RglVector2{st.leftPane.innerX, drop.barY - 0.0018f});
+        st.dragInsertBar->show();
+    } else {
+        st.dragInsertBar->hide();
+    }
+}
+
 void UpdateDragActivationAndVisuals(ListWindowState& st, MbInventoryWindow* win,
-                                    const RglInputManager* input, const RglVector2& cursor) {
+                                    const RglInputManager* input, const RglVector2& cursor,
+                                    float dt) {
     if (!input || !win) return;
 
     if (st.dragPending) {
@@ -581,7 +649,9 @@ void UpdateDragActivationAndVisuals(ListWindowState& st, MbInventoryWindow* win,
     const bool overLeft  = IsPointInRect(cursor, st.leftPane.paneX, kWinBotY, st.leftPane.paneW, kWinH);
     const bool overRight = IsPointInRect(cursor, st.rightPane.paneX, kWinBotY, st.rightPane.paneW, kWinH);
 
-    const bool canDropLeft  = (st.dragFromRightPane || st.dragFromEquipSlot) && !chestHorseBlocked && !sellCrossImodBlocked;
+    const bool fromOutsideLeft = (st.dragFromRightPane || st.dragFromEquipSlot);
+    const bool canDropLeft  = (fromOutsideLeft && !chestHorseBlocked && !sellCrossImodBlocked) ||
+                              (!fromOutsideLeft && st.leftOrderedSlots);
     const bool canDropRight = (!st.dragFromRightPane || st.dragFromEquipSlot) &&
                               (st.dragFromEquipSlot || !buyCrossImodBlocked);
 
@@ -599,6 +669,41 @@ void UpdateDragActivationAndVisuals(ListWindowState& st, MbInventoryWindow* win,
 
     syncHiFrame(st.dragPaneHiLeft,  canDropLeft,  overLeft);
     syncHiFrame(st.dragPaneHiRight, canDropRight, overRight);
+
+    // Edge auto-scroll while dragging over the left ordered queue
+    if (canDropLeft && st.leftOrderedSlots && !st.dragFromEquipSlot &&
+        cursor.x >= st.leftPane.paneX && cursor.x <= st.leftPane.paneX + st.leftPane.paneW) {
+        constexpr float kEdgeZone  = 0.045f;
+        constexpr float kOuterPadY = 0.025f;
+        const int32_t maxTop = GetPaneScrollMetrics(st.leftPane).maxTop;
+        int32_t scrollDir = 0;
+        float proximity = 0.0f;
+        if (maxTop > 0) {
+            if (cursor.y >= kListTopY - kEdgeZone && cursor.y <= kListTopY + kOuterPadY && st.leftPane.scrollTop > 0) {
+                scrollDir = -1;
+                proximity = std::clamp((cursor.y - (kListTopY - kEdgeZone)) / kEdgeZone, 0.0f, 1.0f);
+            } else if (cursor.y <= kListBotY + kEdgeZone && cursor.y >= kListBotY - kOuterPadY && st.leftPane.scrollTop < maxTop) {
+                scrollDir = +1;
+                proximity = std::clamp(((kListBotY + kEdgeZone) - cursor.y) / kEdgeZone, 0.0f, 1.0f);
+            }
+        }
+        if (scrollDir != 0) {
+            const float clampedDt = std::clamp(dt, 0.0f, 0.1f);
+            const float interval  = std::clamp(0.18f - 0.12f * proximity, 0.06f, 0.18f);
+            st.dragAutoScrollAccum += clampedDt;
+            if (st.dragAutoScrollAccum >= interval) {
+                st.dragAutoScrollAccum -= interval;
+                st.leftPane.scrollTop = std::clamp(st.leftPane.scrollTop + scrollDir, 0, maxTop);
+                st.dirtyRefresh = true;
+            }
+        } else {
+            st.dragAutoScrollAccum = 0.0f;
+        }
+    } else {
+        st.dragAutoScrollAccum = 0.0f;
+    }
+
+    SyncLeftOrderedDragInsertBar(st, cursor);
 
     MbGame* game = GetGame();
     const MbTroop* centerTroop = game ? game->getTroopSafe(st.centerTroopNo) : nullptr;
@@ -746,6 +851,67 @@ void ProcessCenterAndDragInput(ListWindowState& st, MbInventoryWindow* win,
         }
     }
 
+    // 1b. Keyboard reordering in left ordered-slot mode (Up/Down step, Shift+Up/Down top/bottom)
+    if (st.leftOrderedSlots && !anyBoxFocused && !st.dropdownOpen && !dragActive &&
+        !altDown && !ctrlDown && st.leftPane.selectedSlotIdx >= 0 && !st.leftPane.allRows.empty()) {
+        const bool upHit   = input->keyClicked(kKeyUp);
+        const bool downHit = input->keyClicked(kKeyDown);
+        if (upHit != downHit) {
+            PaneState& lp = st.leftPane;
+            int32_t curIdx = -1;
+            for (size_t i = 0; i < lp.allRows.size(); ++i) {
+                if (!lp.allRows[i].sourceSlots.empty() &&
+                    lp.allRows[i].sourceSlots[0] == lp.selectedSlotIdx) {
+                    curIdx = static_cast<int32_t>(i);
+                    break;
+                }
+            }
+            if (curIdx >= 0) {
+                int32_t dstSlotIdx = -2;
+                if (upHit && curIdx > 0) {
+                    const size_t targetRowIdx = shiftDown ? 0U : static_cast<size_t>(curIdx - 1);
+                    if (!lp.allRows[targetRowIdx].sourceSlots.empty()) {
+                        dstSlotIdx = lp.allRows[targetRowIdx].sourceSlots[0];
+                    }
+                } else if (downHit && curIdx + 1 < static_cast<int32_t>(lp.allRows.size())) {
+                    if (shiftDown) {
+                        dstSlotIdx = -1;
+                    } else {
+                        const size_t targetRowIdx = static_cast<size_t>(curIdx + 1);
+                        if (!lp.allRows[targetRowIdx].sourceSlots.empty()) {
+                            dstSlotIdx = lp.allRows[targetRowIdx].sourceSlots[0];
+                        }
+                    }
+                }
+                if (dstSlotIdx >= -1) {
+                    int32_t newSlotIdx = -1;
+                    if (IInventoryStorageAdapter* adapter = GetActiveStorageAdapter();
+                        adapter && adapter->reorderOrderedSlot(lp.troopNo, lp.selectedSlotIdx, dstSlotIdx, &newSlotIdx)) {
+                        if (newSlotIdx >= 0) {
+                            lp.selectedSlotIdx = newSlotIdx;
+                        }
+                        CloseBatchDrawer(st.leftPane);
+                        CloseBatchDrawer(st.rightPane);
+                        RebuildPaneRows(st, lp, win);
+                        for (size_t i = 0; i < lp.filteredRows.size(); ++i) {
+                            if (IsSameRowIdentity(lp, lp.filteredRows[i], lp.selectedKey64, false, lp.selectedSlotIdx)) {
+                                const int32_t dataIdx = static_cast<int32_t>(i);
+                                if (dataIdx < lp.scrollTop) {
+                                    lp.scrollTop = dataIdx;
+                                } else if (dataIdx >= lp.scrollTop + kViewportRows) {
+                                    lp.scrollTop = dataIdx - (kViewportRows - 1);
+                                }
+                                lp.scrollTop = std::clamp(lp.scrollTop, 0, GetPaneScrollMetrics(lp).maxTop);
+                                break;
+                            }
+                        }
+                        st.dirtyRefresh = true;
+                    }
+                }
+            }
+        }
+    }
+
     // 2. Corner ? Help Button: hover-only preview (blocked during active scrollbar/char/item drag)
     const bool anySbActive = anySbConsumed || st.leftPane.vScrollbar.dragging ||
                              st.rightPane.vScrollbar.dragging || st.dropScrollbar.dragging;
@@ -853,6 +1019,7 @@ void ProcessCenterAndDragInput(ListWindowState& st, MbInventoryWindow* win,
                 st.customDragging    = false;
                 st.dragFromEquipSlot = true;
                 st.dragFromRightPane = false;
+                st.dragSourceSlotIdx = -1;
                 st.dragEquipSlot     = s;
                 st.dragOwnerTroopNo  = st.centerTroopNo;
                 st.dragItem          = centerTroop->equipment().m_items[s];
@@ -908,6 +1075,25 @@ void ProcessCenterAndDragInput(ListWindowState& st, MbInventoryWindow* win,
             st.hadItemTooltip = true;
         }
     }
+    if (!overlayBlocksEquip && !st.customDragging && !st.charDragging && !st.hadItemTooltip &&
+        st.leftFooterHintKind != 0 && st.leftPane.footerCapText && !st.leftPane.footerCapText->isHidden() &&
+        IsPointInRect(cursor, st.leftPane.innerX, kFooterY, st.leftPane.innerW * 0.60f, kFooterH)) {
+        std::string sec1;
+        if (st.leftFooterHintKind == 1) {
+            sec1 = TrimTrailingSpaces(LocText("ui_inv_help_queue_section", "Queue Sorting"))
+                 + "\n" + TrimTrailingSpaces(LocText("ui_inv_help_ordered_drag", "Drag item - Reorder or insert at position"))
+                 + "\n" + TrimTrailingSpaces(LocText("ui_inv_help_ordered_keys", "Up / Down - Move selected item"))
+                 + "\n" + TrimTrailingSpaces(LocText("ui_inv_help_ordered_keys_shift", "Shift + Up / Down - Move to top or bottom"));
+        } else if (st.leftFooterHintKind == 2) {
+            sec1 = TrimTrailingSpaces(LocText("ui_inv_help_battle_rules", "Battle Rules"))
+                 + "\n" + TrimTrailingSpaces(LocText("ui_inv_help_battle_lock", "Cannot switch companion or mount during battle"))
+                 + "\n" + TrimTrailingSpaces(LocText("ui_inv_help_battle_revert", "Battle baggage changes apply to this battle only and revert afterward"));
+        }
+        if (!sec1.empty()) {
+            ShowMultiLineStyledTooltip(sec1, "", cursor);
+            st.hadItemTooltip = true;
+        }
+    }
 
     // 4. Cancel active drag on Esc or Right-Click, or complete drop on LMB release
     if (st.customDragging && (input->keyClicked(kKeyEsc) || input->keyClicked(kKeyRmb))) {
@@ -942,7 +1128,7 @@ void ProcessCenterAndDragInput(ListWindowState& st, MbInventoryWindow* win,
         } else {
             PaneState& srcPane = st.dragFromRightPane ? st.rightPane : st.leftPane;
             PaneState& dstPane = st.dragFromRightPane ? st.leftPane  : st.rightPane;
-            if (const VisualItemRow* r = FindRowByKey(srcPane, st.dragExactKey64, st.dragIsIncoming)) {
+            if (const VisualItemRow* r = FindRowByKey(srcPane, st.dragExactKey64, st.dragIsIncoming, st.dragSourceSlotIdx)) {
                 const VisualItemRow copy = *r;
                 int32_t hitEquipSlot = -1;
                 if (!st.dropdownOpen && overPaperdoll) {
@@ -957,17 +1143,55 @@ void ProcessCenterAndDragInput(ListWindowState& st, MbInventoryWindow* win,
                 }
                 if (!st.dropdownOpen && overPaperdoll && copy.defaultEquipSlot >= 0) {
                     EquipRowToCenterTroop(st, win, srcPane, copy, hitEquipSlot);
+                } else if (!st.dragFromRightPane && overLeft && st.leftOrderedSlots) {
+                    const OrderedDropBandResult drop = ComputeLeftOrderedDropTarget(st, cursor);
+                    if (drop.inViewport) {
+                        int32_t newSlotIdx = -1;
+                        if (IInventoryStorageAdapter* adapter = GetActiveStorageAdapter();
+                            adapter && adapter->reorderOrderedSlot(st.leftPane.troopNo, st.dragSourceSlotIdx, drop.targetSlotIdx, &newSlotIdx)) {
+                            if (newSlotIdx >= 0) {
+                                st.leftPane.selectedKey64      = copy.exactKey64;
+                                st.leftPane.selectedIsIncoming = false;
+                                st.leftPane.selectedSlotIdx    = newSlotIdx;
+                            }
+                            CloseBatchDrawer(st.leftPane);
+                            CloseBatchDrawer(st.rightPane);
+                            st.dirtyRefresh = true;
+                        }
+                    }
                 } else if ((st.dragFromRightPane && overLeft) || (!st.dragFromRightPane && overRight)) {
-                    if (ctrlDown) {
-                        TransferRowItems(st, win, srcPane, dstPane, copy, copy.quantity);
-                    } else if (shiftDown) {
-                        TransferRowItems(st, win, srcPane, dstPane, copy, std::min(10, copy.quantity));
-                    } else if (altDown || copy.quantity == 1) {
-                        TransferRowItems(st, win, srcPane, dstPane, copy, 1);
-                    } else {
-                        OpenStackedBatchDrawer(st, win, srcPane, copy);
-                        if (srcPane.drawer.visible) {
-                            ioDrawerInteracted = true;
+                    const bool orderedInsert = (st.dragFromRightPane && overLeft && st.leftOrderedSlots);
+                    bool allowTransfer = true;
+                    int32_t insertBeforeSlotIdx = -1;
+                    if (orderedInsert) {
+                        const OrderedDropBandResult drop = ComputeLeftOrderedDropTarget(st, cursor);
+                        allowTransfer = drop.inViewport;
+                        insertBeforeSlotIdx = drop.targetSlotIdx;
+                    }
+                    if (allowTransfer) {
+                        if (ctrlDown) {
+                            const int32_t moved = TransferRowItems(st, win, srcPane, dstPane, copy, copy.quantity, insertBeforeSlotIdx);
+                            if (orderedInsert && moved > 0) {
+                                CloseBatchDrawer(st.leftPane);
+                                CloseBatchDrawer(st.rightPane);
+                            }
+                        } else if (shiftDown) {
+                            const int32_t moved = TransferRowItems(st, win, srcPane, dstPane, copy, std::min(10, copy.quantity), insertBeforeSlotIdx);
+                            if (orderedInsert && moved > 0) {
+                                CloseBatchDrawer(st.leftPane);
+                                CloseBatchDrawer(st.rightPane);
+                            }
+                        } else if (altDown || copy.quantity == 1) {
+                            const int32_t moved = TransferRowItems(st, win, srcPane, dstPane, copy, 1, insertBeforeSlotIdx);
+                            if (orderedInsert && moved > 0) {
+                                CloseBatchDrawer(st.leftPane);
+                                CloseBatchDrawer(st.rightPane);
+                            }
+                        } else {
+                            OpenStackedBatchDrawer(st, win, srcPane, copy, insertBeforeSlotIdx);
+                            if (srcPane.drawer.visible) {
+                                ioDrawerInteracted = true;
+                            }
                         }
                     }
                 }

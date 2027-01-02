@@ -32,13 +32,17 @@ ui_inv_total_weight|总 重 量 : %.1f
 ui_inv_comparing|对 比 : %s
 ui_inv_click_weapon_compare|点 击 已 装 备 武 器 切 换 对 比 
 ui_inv_help_shortcuts|快 捷 操 作 
-ui_inv_help_click_stack|单 击 堆 叠 物 品  -  调 整 转 移 数 量 
-ui_inv_help_alt_click|Alt + 左 键  -  转 移  1  份 
-ui_inv_help_shift_click|Shift + 左 键  -  转 移  10  份 
-ui_inv_help_ctrl_click|Ctrl + 左 键  -  整 堆 转 移 
-ui_inv_help_equip|右 键  /  拖 拽 装 备  -  快 速 穿 戴 或 卸 下 
-ui_inv_help_click_weapon|单 击 已 装 备 武 器  -  切 换 对 比 目 标 
-ui_inv_help_switch_comp|Q / E  -  切 换 同 伴 
+ui_inv_help_click_stack|单 击 堆 叠 物 品  - 调 整 转 移 数 量 
+ui_inv_help_alt_click|Alt + 左 键  - 转 移  1 份 
+ui_inv_help_shift_click|Shift + 左 键  - 转 移  10 份 
+ui_inv_help_ctrl_click|Ctrl + 左 键  - 整 堆 转 移 
+ui_inv_help_equip|右 键  / 拖 拽 装 备  - 快 速 穿 戴 或 卸 下 
+ui_inv_help_click_weapon|单 击 已 装 备 武 器  - 切 换 对 比 目 标 
+ui_inv_help_switch_comp|Q / E - 切 换 同 伴 
+ui_inv_help_queue_section|队 列 排 序 
+ui_inv_help_ordered_drag|拖 拽 物 品  - 调 整 顺 序 或 插 入 指 定 位 置 
+ui_inv_help_ordered_keys|上 下 方 向 键  - 移 动 选 中 物 品 
+ui_inv_help_ordered_keys_shift|Shift + 上 下 方 向 键  - 移 至 队 首 或 队 尾 
 ui_inv_help_battle_rules|战 斗 规 则 
 ui_inv_help_battle_lock|战 斗 中 无 法 切 换 同 伴 或 更 换 坐 骑 
 ui_inv_help_battle_revert|战 场 行 李 箱 中 的 调 整 仅 对 本 场 战 斗 生 效 , 战 后 自 动 还 原 
@@ -48,3 +52,5 @@ ui_inv_stat_ammo|弹 药
 ui_inv_stat_shot_speed|弹 速 
 ui_inv_locked_unlock_tip|已 锁 定  (单 击 解 除 )
 ui_inv_cat_total_items|总 件 数 : %d
+ui_inv_footer_queue_hint|拖 拽 或 上 下 键 可 排 序 
+ui_inv_footer_battle_hint|战 场 调 整 仅 本 场 有 效 

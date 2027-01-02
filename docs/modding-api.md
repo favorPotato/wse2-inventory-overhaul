@@ -12,7 +12,7 @@ All built-in feature switches default to `0`. Boolean keys accept `0`/`1` or `fa
 
 ### 1.1 Keys
 
-- `use_list_inventory` (default `0`): Replaces the native 96-slot icon grid with the searchable, sortable, filterable list inventory UI, companion switcher, comparison tooltips, item locking (`.sav.locks`), opcodes `4008` and `4010`, and the `wse_inventory_window_closed` callback.
+- `use_list_inventory` (default `0`): Replaces the native 96-slot icon grid with the searchable, sortable, filterable list inventory UI, companion switcher, comparison tooltips, item locking (`.sav.locks`), opcodes `4008`, `4010`, and `4011`, and the `wse_inventory_window_closed` callback.
 - `use_dynamic_inventory` (default `0`): Replaces the native fixed `m_items[96]` troop inventory array with dynamic stack-compressed storage (`TroopDynInv`), installs dynamic VM opcode hooks (`24` vanilla overrides + `4000..4007`, `4012`), and switches `.sav` troop serialization to the V1 variable-length format.
 - `stack_consumables_by_unit` (default `0`): Splits and stores `itp_consumable` (`0x02000000`) items as single consumable units (`1` unit per quantity) instead of whole bags/packs. Requires `use_dynamic_inventory = 1`.
 - `can_stash_horses` (default `0`): Allows storing `itp_type_horse` (`0x01`) items in `iwm_chest` (`m_mode == 3`) containers via transfer or unequip.
@@ -59,7 +59,7 @@ enable_log = 0
 - **Opcode `4009` (`wse_inv_get_config`) is always available.** `InstallWseOpcodeDispatchHook()` is installed unconditionally and passes all non-plugin opcodes straight through to the original `mbStatement::executeWSE`.
 - **`use_dynamic_inventory = 1` forces `use_list_inventory = 1`**. The native fixed-grid UI cannot display arbitrary-length inventories or stacked quantities.
 - **`use_dynamic_inventory = 0` forces `stack_consumables_by_unit = 0`** and installs **zero** dynamic storage, `.sav` V1, or opcode `4000..4007` / `4012` hooks. Troop storage and `.sav` serialization remain 100% vanilla `m_items[96]`.
-- When **`use_list_inventory = 1` and `use_dynamic_inventory = 0`**, only the list UI hooks, `.sav.locks` sidecar hooks, `wse_inventory_window_closed`, and opcodes `4008` / `4010` are active (alongside unconditional `4009`).
+- When **`use_list_inventory = 1` and `use_dynamic_inventory = 0`**, only the list UI hooks, `.sav.locks` sidecar hooks, `wse_inventory_window_closed`, and opcodes `4008` / `4010` / `4011` are active (alongside unconditional `4009`).
 
 ### 1.5 Independent Switch Semantics
 
@@ -167,14 +167,14 @@ When `use_dynamic_inventory = 1`, [src/core/vm_opcodes.cpp](../src/core/vm_opcod
 
 ---
 
-## 4. New WSE2 Opcodes (`4000..4010`, `4012`) & `header_operations.py`
+## 4. New WSE2 Opcodes (`4000..4012`) & `header_operations.py`
 
 ### 4.1 Activation Gates & Execution Traits
 
 - Opcodes **`4000..4007`** and **`4012`** require `use_dynamic_inventory = 1`.
-- Opcodes **`4008`** and **`4010`** require `use_list_inventory = 1` (therefore active when either `use_list_inventory = 1` or `use_dynamic_inventory = 1`).
+- Opcodes **`4008`**, **`4010`**, and **`4011`** require `use_list_inventory = 1` (therefore active when either `use_list_inventory = 1` or `use_dynamic_inventory = 1`).
 - Opcode **`4009`** is **unconditional** (active even when both `use_list_inventory = 0` and `use_dynamic_inventory = 0`).
-- **None** of `4000..4010` or `4012` are `can_fail_operations`.
+- **None** of `4000..4012` are `can_fail_operations`.
 - Only **`4000`**, **`4005`**, **`4009`**, and **`4010`** are `lhs_operations` (writing operand 0).
 - Opcodes **`4002`** and **`4003`** write their return values to **`reg0`**.
 
@@ -229,7 +229,18 @@ When `use_dynamic_inventory = 1`, [src/core/vm_opcodes.cpp](../src/core/vm_opcod
 11. **`4010` — `wse_inv_is_item_locked` `(dst, item_id, imod)` [LHS]**
     Active whenever `use_list_inventory = 1`. Queries the active `.sav.locks` set for an exact `(item_id, imod)` match without lazily allocating UI state. Writes `1` if locked, or `0` otherwise (including when `item_id < 0`, `imod < 0`, `imod >= 43`, `use_list_inventory == 0`, or no save lock set is active).
 
-12. **`4012` — `wse_inv_set_status_bar_tooltip` `(section1_str_or_sreg, [section2_str_or_sreg], [section3_str_or_sreg], [section4_str_or_sreg])`**
+12. **`4011` — `wse_inv_set_left_ordered_slots` `([enabled], [target_troop_id])`**
+    Active whenever `use_list_inventory = 1` (works in both vanilla96 and dynamic storage modes). Controls a one-shot ordered-slot view and storage policy for the left pane only; the right (player) pane keeps standard list behavior.
+    - Operand `enabled`: non-zero enables, `0` disables; omitting the operand enables.
+    - Optional operand `target_troop_id`: when `enabled != 0` and `target_troop_id >= 0`, exempts that troop from pre-open dynamic merging/compaction (`1530`, `1535`, `4003` with `dst_slot == -1`, `mbTroopInventory::compactSort`) until the window closes or unloads—allowing scripts to populate duplicate items in exact queue order before opening the screen.
+    - **Storage & capacity**: Skips `compactAndMerge` on the left-pane troop at window open and blocks `mbTroopInventory::compactSort` for the active ordered left troop while open. Non-dynamic mode enforces vanilla capacity (`<= 96`, slots `10..cap-1`); dynamic mode expands as needed.
+    - **View**: Each non-empty slot renders as its own unmerged row in strict ascending underlying `slotIdx` order with a `#1 `, `#2 `, `#3 ` prefix (`orderedRank`). Automatic sorting and `SessionIncomingTracker` splitting are bypassed, left-pane sort header controls are disabled, and category/search filters preserve each row's true `orderedRank`.
+    - **Reordering & transfers**: Dragging within the left pane reorders the underlying slots directly (with edge auto-scroll, mouse-wheel scroll during drag, and full `Cancel` / `Reset` / `Esc` snapshot rollback). Selected left-pane rows can also be reordered via keyboard (`Up` / `Down` single step, `Shift + Up` / `Shift + Down` move to top/bottom) with automatic focus follow and viewport scrolling. In dynamic mode, moving from right to left never merges and unpacks non-consumable stacks of `count <= 96` into individual `quantity = 1` queue slots (consumables or `count > 96` append/insert as an unmerged slot). In non-dynamic mode, dense slot writeback clears trailing empty slots and safely rejects transfers when full. Removing from the left pane removes only the specific source slot.
+    - **Discoverability cues**: When active, the `?` help button switches to its gold contextual indicator with a corner badge and appends a `Queue Sorting` section to the help popover; whenever the left footer is not displaying finite slot capacity, the left footer also shows an inline sorting hint whose hover tooltip lists the full drag and keyboard controls.
+    - **Reset**: Automatically resets to disabled (clearing `target_troop_id`) on inventory window close (`CloseInventoryWindowCleanly`), `rglWindowManager::clear`, and `mbGame::unload`. May be combined with `4008` (`set_inventory_left_title`).
+
+
+13. **`4012` — `wse_inv_set_status_bar_tooltip` `(section1_str_or_sreg, [section2_str_or_sreg], [section3_str_or_sreg], [section4_str_or_sreg])`**
     Requires `use_dynamic_inventory = 1`. Sets a unified multi-line hover tooltip displayed immediately (`0ms`) when hovering anywhere over the right-pane footer bar. Accepts up to `4` sections; lines inside each section split on `\n` or `^` (with automatic CJK/ASCII boundary spacing). All non-empty sections render stacked with visual spacer lines between them, and multi-line sections highlight their first line in gold. Passing `""` for all sections clears the tooltip; resets automatically on game unload (`mbGame::unload`).
 ### 4.3 `header_operations.py` Snippet
 
@@ -246,6 +257,7 @@ set_inventory_status_bar_text     = 4007 # (set_inventory_status_bar_text, <left
 set_inventory_left_title          = 4008 # (set_inventory_left_title, <string_id_or_sreg>),
 wse_inv_get_config                = 4009 # (wse_inv_get_config, <destination>, <key_string_or_sreg>, [default_value]),
 wse_inv_is_item_locked            = 4010 # (wse_inv_is_item_locked, <destination>, <item_id>, <imod>),
+wse_inv_set_left_ordered_slots    = 4011 # (wse_inv_set_left_ordered_slots, [enabled], [target_troop_id]), # 1=enable (default), optional pre-open no-merge troop
 wse_inv_set_status_bar_tooltip    = 4012 # (wse_inv_set_status_bar_tooltip, <section1_str_or_sreg>, [section2_str_or_sreg], [section3_str_or_sreg], [section4_str_or_sreg]),
 
 lhs_operations += [

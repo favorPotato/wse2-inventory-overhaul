@@ -165,7 +165,12 @@ int32_t HookInvGetFirstFree(const MbTroopInventory* inv, int32_t maxSlots) {
 }
 
 void HookInvCompactSort(MbTroopInventory* inv, int32_t maxSlots) {
-    if (TroopDynInv* dyn = ResolveDynInvFromInventoryPtr(inv)) {
+    int32_t troopNo = -1;
+    if (TroopDynInv* dyn = ResolveDynInvFromInventoryPtr(inv, &troopNo)) {
+        if (GetInventoryLeftOrderedSlotsOverride().active &&
+            (IsPreOpenOrderedNoMergeTroop(troopNo) || IsListOrderedLeftTroop(troopNo))) {
+            return;
+        }
         dyn->compactAndMerge(QueryEngineItemMeta, g_config.stack_consumables_by_unit);
         return;
     }
@@ -477,6 +482,12 @@ int32_t HookGameAddItemsToTroop(MbGame* game, int32_t troopNo, int32_t itemId, i
     const int32_t unitMult = (meta.isConsumable() && g_config.stack_consumables_by_unit && meta.maxAmmo > 0)
                                  ? meta.maxAmmo : 1;
     const int32_t totalUnits = SaturatingMulI32(count, unitMult);
+    if (IsPreOpenOrderedNoMergeTroop(troopNo)) {
+        const int32_t inserted = InsertOrderedDynInv(
+            *dyn, it.m_itemKindNo, it.m_itemFlags, totalUnits, -1,
+            QueryEngineItemMeta, g_config.stack_consumables_by_unit);
+        return (inserted > 0) ? count : 0;
+    }
     const int32_t slot = dyn->addItems(it.m_itemKindNo, it.m_itemFlags, totalUnits,
                                        QueryEngineItemMeta, g_config.stack_consumables_by_unit);
     return (slot >= 0) ? count : 0;
@@ -741,7 +752,9 @@ void HookInventoryWindowOpen(MbInventoryWindow* win) {
                 dyn_internal::AssertVanilla96Empty(oTroop->inventory(), "HookInventoryWindowOpen(other)");
             }
             if (TroopDynInv* oDyn = GetTroopDynInv(otherNo)) {
-                oDyn->compactAndMerge(QueryEngineItemMeta, g_config.stack_consumables_by_unit);
+                if (!GetInventoryLeftOrderedSlotsOverride().active) {
+                    oDyn->compactAndMerge(QueryEngineItemMeta, g_config.stack_consumables_by_unit);
+                }
             }
         }
     }
@@ -1125,7 +1138,12 @@ void AddItemToPlayerDynamic(MbGame* game, int32_t itemId, int32_t imod) {
     const ItemMeta meta = QueryEngineItemMeta(it.m_itemKindNo, it.m_itemFlags);
     const int32_t qty = (meta.isConsumable() && g_config.stack_consumables_by_unit && meta.maxAmmo > 0)
                             ? meta.maxAmmo : 1;
-    dyn->addItems(it.m_itemKindNo, it.m_itemFlags, qty, QueryEngineItemMeta, g_config.stack_consumables_by_unit);
+    if (IsPreOpenOrderedNoMergeTroop(game->playerTroopNo())) {
+        InsertOrderedDynInv(*dyn, it.m_itemKindNo, it.m_itemFlags, qty, -1,
+                            QueryEngineItemMeta, g_config.stack_consumables_by_unit);
+    } else {
+        dyn->addItems(it.m_itemKindNo, it.m_itemFlags, qty, QueryEngineItemMeta, g_config.stack_consumables_by_unit);
+    }
 
     if (game->showPlayerItemGainMessage() != 0) {
         if (qty > 1) {

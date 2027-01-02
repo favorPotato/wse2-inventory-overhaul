@@ -41,7 +41,7 @@ The `prolog::` namespace in [src/core/rva.hpp](../src/core/rva.hpp) verifies eve
 2. **Independent Rule Patches (`0..2` sites)**:
    - `mbInventoryWindow::chestHorseCheck` (inline byte patch, `can_stash_horses = 1`).
    - `mbParty::calculateSpeed_invLoop` (mid-function jump bypass when `disable_inventory_speed_penalty = 1`; party-aware mid-stub `MidCalcSpeedAccum` when `disable_inventory_speed_penalty = 2` for either storage mode, or when `disable_inventory_speed_penalty = 0` and `use_dynamic_inventory = 1`).
-3. **List UI, Lock Sidecar, Opcodes `4008`/`4010` & Close Callback (`22` additional trampolines when `use_list_inventory = 1`)**:
+3. **List UI, Lock Sidecar, Opcodes `4008`/`4010`/`4011` & Close Callback (`22` additional trampolines when `use_list_inventory = 1`)**:
    - `2` shared top-level hooks: `mbInventoryWindow::open`, `mbGame::unload` (sets `ScopedUnloadingFlag` so `IsGameUnloading()` suppresses `wse_inventory_window_closed` during unload).
    - `20` `InstallListUiHooks()` sites: `2` D3D device hooks, `2` tooltip hooks, `10` `mbInventoryWindow` lifecycle/grid/stat hooks, `mbSlots::set`, `CD3DApplication::MsgProc`, `rglWindowManager::clear`, `WSELuaManager::onSave`, `WSELuaManager::onLoadSave`, and `mbLoadSaveWindow::frameMove`.
 4. **Dynamic Storage, `.sav` V1 & VM Opcodes (`34` permanent + `1` conditional = `35` sites when `use_dynamic_inventory = 1`; `0` when `0`)**:
@@ -50,7 +50,7 @@ The `prolog::` namespace in [src/core/rva.hpp](../src/core/rva.hpp) verifies eve
    - `mbTroopInventory` & `mbTroop` (`12` trampolines): `clear`, `getFirstFreeSlot`, `compactSort`, `getNumInventorySlots`, `getFirstFreeInventorySlot`, `setItem`, `unequipItem`, `unequipItems`, `equipItems`, `equipItemSlot`, `findSuitableItem`, `sortInventoryByValue`.
    - `mbGame` Item Ops (`6` trampolines): `addItemToPlayer`, `addItemsToTroop`, `removeItemsFromTroop`, `ensureTroopInventorySpace`, `addMerchandiseToTroop`, `countItemsOfTroop`.
    - Mission Sync, Window Open, Hourly Heal, Ammo Refill & Speed (`9` permanent + `1` conditional): `storeInventory`, `synchInventory`, `replaceInventoryItem`, `mbMetaMission::prepareEvent`, `mbInventoryWindow::open`, `refillTroops`, `refillItems`, `dischargeItems`, `updateHour_lameLoop` mid-stub, plus conditional `calculateSpeed_invLoop` mid-stub (when `disable_inventory_speed_penalty` is `0` or `2`).
-   - Script VM Dispatch (`2` trampolines): `mbStatement::execute` (24 vanilla opcodes) and `mbStatement::executeWSE` (`4000..4010`, `4012`: `4009` unconditional, `4008`/`4010` under `use_list_inventory = 1`, `4000..4007` and `4012` under `use_dynamic_inventory = 1`).
+   - Script VM Dispatch (`2` trampolines): `mbStatement::execute` (24 vanilla opcodes) and `mbStatement::executeWSE` (`4000..4012`: `4009` unconditional, `4008`/`4010`/`4011` under `use_list_inventory = 1`, `4000..4007` and `4012` under `use_dynamic_inventory = 1`).
 
 ### Trampoline vs Mid-Function Stub Mechanics
 
@@ -73,7 +73,7 @@ Each row tracks diff-cache keys (`boundKey64`, `boundLocked`, `boundSelected`, `
 
 ### 4.2 `SessionModel` & Mode Normalization
 
-- Visual rows group by 64-bit `(itemId << 32) | itemFlags` key in [src/ui/session_model.cpp](../src/ui/session_model.cpp).
+- Visual rows group by 64-bit `(itemId << 32) | itemFlags` key in [src/ui/session_model.cpp](../src/ui/session_model.cpp). When opcode `4011` (`LeftOrderedSlotsOverride`) is active on the left pane, `BuildVisualRows` and `FilterAndSortRows` bypass merging, `SessionIncomingTracker` splitting, and sorting to preserve strict ascending `slotIdx` order with 1-based `orderedRank`; storage-layer reorder/non-merge insert/single-slot removal run through `IInventoryStorageAdapter` (`ReorderOrderedDynInv`, `InsertOrderedDynInv`, `ReorderOrderedVanillaInv`, `InsertOrderedVanillaInv`) and are fully reversible by `StorageSnapshot`.
 - Symmetric `SessionIncomingTracker` separates newly transferred items into arrival-ordered bottom-docked rows while locked items pin to the top of the main list.
 - Active companion state lives in `ListWindowState::centerTroopNo`.
 - `iwm_equip_other` (`m_mode == 4`) normalizes to `iwm_view` (`0`) preselecting `originalOtherTroopNo` with `tempTroopNo` on the left pane, restoring original mode on close. One-shot opcode `4006` promotes `iwm_loot` (`1`) to `iwm_chest` (`3`).
@@ -85,6 +85,12 @@ Each row tracks diff-cache keys (`boundKey64`, `boundLocked`, `boundSelected`, `
 - Unit-stacked consumables combine `CalcCumulativePackShareDelta` with `TradePriceEventCounter` to prevent rounding drift and fire mod buy/sell scripts once per full pack `M` crossed.
 - A cross-modifier trade-goods anti-arbitrage guard prevents modifier-mismatch profit loops.
 - `ScopedTradeSlotUndoGate` increments `g_recordTradeSlotUndoDepth` solely while executing `FireTradePriceScript`. Inside `HookMbSlotsSet`, each `(slotsObj, slotNo)` is snapshotted once on its first mutation during trade pricing (zero steady-state overhead outside active pricing) and restored verbatim via `g_origMbSlotsSet` on `Cancel` or `Reset`.
+
+### 4.4 Contextual Help Popover, `?` Indicator & Left-Footer Scene Cues
+
+- **Context-scoped `?` help popover** (`list_build.cpp`): The `Shortcuts` section is always present; `Queue Sorting` is built only when `st.leftOrderedSlots` (opcode `4011`) is active, and `Battle Rules` is built only when `st.isBattleMode` is active. Popover height shrinks to fit only the active sections.
+- **In-place left-footer scene cue (`list_render_pane.cpp`, `list_input.cpp`)**: Players who inspect `?` once on the world map assume its contents are static and rarely re-hover `?` in specialized screens. Because the left pane's left footer slot (`leftPane.footerCapText`) is unused in dynamic mode (and in non-dynamic mode for non-hero `tempTroopNo` containers such as queues and battle baggage), it surfaces a concise single-line scene cue directly beneath the relevant list—`ui_inv_footer_queue_hint` for ordered queues and `ui_inv_footer_battle_hint` for battle baggage—while finite-capacity containers retain priority for `Capacity: X / Y`. Hovering that footer cue displays the exact corresponding section (`Queue Sorting` or `Battle Rules`) immediately via `ShowMultiLineStyledTooltip`, reusing the same localization keys as the `?` popover.
+- **`?` button contextual badge (`list_build.cpp`, `list_render.cpp`)**: Whenever extra scene rules are active (`st.leftOrderedSlots || st.isBattleMode`), the idle `?` button switches from warm parchment to burnished gold with a crimson-seal corner pip (`st.helpBadge`, hidden while the popover is open) to signal that context-specific rules are available.
 
 ---
 
@@ -131,7 +137,7 @@ Execute these steps in order when targeting a new WSE2 PE64 binary:
 3. **Audit mid-function stub contracts** in [src/core/dyn_mid_stubs.cpp](../src/core/dyn_mid_stubs.cpp) (`saveTroops_invLoop`, `loadTroops_invLoop` including its `rglLoadError` error-exit stack restoration, `updateHour_lameLoop`, and `calculateSpeed_invLoop`) and the `chestHorseCheck` inline patch displacement against the target binary's disassembly.
 4. **Audit ABI layouts**: Compare class sizes, field offsets, and vtable indices in [src/core/game_types.hpp](../src/core/game_types.hpp) plus inline engine offsets (`config.cpp`, `atlas_dx9.cpp`, `list_text_mesh.cpp`, `list_window.cpp`, `list_actions.cpp`, `tooltip_cmp.cpp`) against the previous version baseline under [docs/abi/](./abi/), and add `docs/abi/wse2-<ver>.md` for the new binary.
 5. **Build and run host tests**: Execute `uv run scripts/build.py` and `uv run tests/run.py --sanitize --exe <new_exe>`.
-6. **Run the live in-game regression matrix**: Verify `use_dynamic_inventory = 0/1`, `stack_consumables_by_unit = 0/1` bidirectional save migration, LIFO trade with `Cancel` / `Reset` slot undo, `Alt+Tab` D3D device reset, live aspect-ratio change, all `11` locales, `can_stash_horses`, tri-state `disable_inventory_speed_penalty = 0/1/2`, opcodes `4000..4010` and `4012`, `wse_inventory_status_bar_refresh` `param3 = is_battle_mode`, and `wse_inventory_window_closed`.
+6. **Run the live in-game regression matrix**: Verify `use_dynamic_inventory = 0/1`, `stack_consumables_by_unit = 0/1` bidirectional save migration, LIFO trade with `Cancel` / `Reset` slot undo, `Alt+Tab` D3D device reset, live aspect-ratio change, all `11` locales, `can_stash_horses`, tri-state `disable_inventory_speed_penalty = 0/1/2`, opcodes `4000..4012`, `wse_inventory_status_bar_refresh` `param3 = is_battle_mode`, and `wse_inventory_window_closed`.
 
 ---
 

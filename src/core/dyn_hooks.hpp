@@ -73,6 +73,17 @@ struct LeftTitleOverride {
 void SetInventoryLeftTitleOverride(const char* text);
 LeftTitleOverride GetInventoryLeftTitleOverride();
 
+// Left-pane ordered-slots override (driven by opcode 4011; active whenever use_list_inventory == 1)
+struct LeftOrderedSlotsOverride {
+    bool     active        = false;
+    int32_t  targetTroopNo = -1; // optional pre-open troop exempted from dynamic add/compact merging
+    uint32_t generation    = 0;
+};
+
+void SetInventoryLeftOrderedSlotsOverride(bool enabled, int32_t targetTroopNo = -1);
+LeftOrderedSlotsOverride GetInventoryLeftOrderedSlotsOverride();
+bool IsPreOpenOrderedNoMergeTroop(int32_t troopNo);
+
 // One-shot flag consumed in mbInventoryWindow::open for opcode 4006 (change_screen_inventory_chest)
 extern bool    g_nextLootIsChest;
 extern int32_t g_nextChestTroopNo;
@@ -105,7 +116,7 @@ bool TakeOneFromDynSlot(int32_t troopNo, int32_t invIdx, MbItem& outItem);
 // Feature Hook Installation (strictly gated by g_config!)
 // ---------------------------------------------------------------------------
 
-// Installs unconditional executeWSE dispatch (4009 always active; 4008/4010 gated
+// Installs unconditional executeWSE dispatch (4009 always active; 4008/4010/4011 gated
 // on use_list_inventory; 4000..4007 gated on use_dynamic_inventory), independent
 // rule hooks (can_stash_horses, disable_inventory_speed_penalty), list UI hooks,
 // and ONLY installs the dynamic inventory + .sav + vanilla VM hooks when

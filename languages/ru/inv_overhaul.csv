@@ -39,6 +39,10 @@ ui_inv_help_ctrl_click|Ctrl + ЛКМ - Переместить стопку
 ui_inv_help_equip|ПКМ / Перетаскивание - Надеть или снять
 ui_inv_help_click_weapon|ЛКМ по экипированному оружию - Сменить цель сравнения
 ui_inv_help_switch_comp|Q / E - Сменить спутника
+ui_inv_help_queue_section|Порядок очереди
+ui_inv_help_ordered_drag|Перетаскивание предмета - Изменить порядок или вставить
+ui_inv_help_ordered_keys|Вверх / Вниз - Переместить выбранный предмет
+ui_inv_help_ordered_keys_shift|Shift + Вверх / Вниз - Переместить в начало или в конец
 ui_inv_help_battle_rules|Правила боя
 ui_inv_help_battle_lock|В бою нельзя менять спутника или лошадь
 ui_inv_help_battle_revert|Изменения в обозе действуют только в этом бою и отменяются после него
@@ -48,3 +52,5 @@ ui_inv_stat_ammo|Боеприпасы
 ui_inv_stat_shot_speed|Скорость полёта
 ui_inv_locked_unlock_tip|Закреплено (нажмите, чтобы открепить)
 ui_inv_cat_total_items|Всего предметов: %d
+ui_inv_footer_queue_hint|Перетаскивание и Вверх / Вниз
+ui_inv_footer_battle_hint|Изменения действуют только в бою

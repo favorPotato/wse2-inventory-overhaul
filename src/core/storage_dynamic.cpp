@@ -138,6 +138,34 @@ public:
         return inv->removeByExactKey(itemNo, itemFlags, count);
     }
 
+    bool reorderOrderedSlot(int32_t troopNo, int32_t srcSlotIdx, int32_t dstSlotIdx,
+                            int32_t* outNewSlotIdx = nullptr) override {
+        TroopDynInv* inv = GetTroopDynInv(troopNo);
+        return inv ? ReorderOrderedDynInv(*inv, srcSlotIdx, dstSlotIdx, outNewSlotIdx) : false;
+    }
+
+    int32_t addItemsOrdered(int32_t troopNo, int32_t itemNo, uint32_t itemFlags,
+                            int32_t count, int32_t insertBeforeSlotIdx) override {
+        TroopDynInv* inv = GetTroopDynInv(troopNo);
+        if (!inv) return 0;
+        return InsertOrderedDynInv(*inv, itemNo, itemFlags, count, insertBeforeSlotIdx,
+                                   QueryEngineItemMeta, g_config.stack_consumables_by_unit);
+    }
+
+    int32_t removeFromSlot(int32_t troopNo, int32_t slotIdx, int32_t count) override {
+        if (slotIdx < 0 || count <= 0) return 0;
+        TroopDynInv* inv = GetTroopDynInv(troopNo);
+        if (!inv || static_cast<size_t>(slotIdx) >= inv->entries.size()) return 0;
+        InvEntry& e = inv->entries[static_cast<size_t>(slotIdx)];
+        if (e.isEmpty()) return 0;
+        const int32_t taken = (count < e.quantity) ? count : e.quantity;
+        e.quantity -= taken;
+        if (e.quantity <= 0) {
+            inv->clearSlotInPlace(slotIdx);
+        }
+        return taken;
+    }
+
     bool equipByExactKey(int32_t troopNo, int32_t itemNo, uint32_t itemFlags, int32_t equipSlot) override {
         if (itemNo < 0 || equipSlot < 0 || equipSlot >= kNumEquipSlots) return false;
         MbGame* game = GetGame();

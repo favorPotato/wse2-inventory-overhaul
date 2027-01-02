@@ -22,4 +22,7 @@ bool IsListInventoryWindowOpen();
 // Returns false if list inventory is disabled, UI state is uninitialized, or (itemId, imod) is out of range.
 bool IsListItemLocked(int32_t itemId, int32_t imod);
 
+// Returns true when troopNo is the active left-pane troop under opcode 4011 ordered-slot mode.
+bool IsListOrderedLeftTroop(int32_t troopNo);
+
 } // namespace wse2inv

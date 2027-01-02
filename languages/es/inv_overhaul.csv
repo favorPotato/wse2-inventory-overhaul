@@ -39,6 +39,10 @@ ui_inv_help_ctrl_click|Ctrl + Clic - Transferir pila
 ui_inv_help_equip|Clic derecho / Arrastrar equipo - Equipar o desequipar
 ui_inv_help_click_weapon|Clic en arma equipada - Cambiar objetivo de comparación
 ui_inv_help_switch_comp|Q / E - Cambiar de compañero
+ui_inv_help_queue_section|Orden de cola
+ui_inv_help_ordered_drag|Arrastrar objeto - Reordenar o insertar en posición
+ui_inv_help_ordered_keys|Arriba / Abajo - Mover objeto seleccionado
+ui_inv_help_ordered_keys_shift|Mayús + Arriba / Abajo - Mover al principio o al final
 ui_inv_help_battle_rules|Reglas de batalla
 ui_inv_help_battle_lock|No se puede cambiar de compañero ni de montura durante la batalla
 ui_inv_help_battle_revert|Los cambios en el equipaje de batalla solo se aplican en esta batalla y se revierten después
@@ -48,3 +52,5 @@ ui_inv_stat_ammo|Munición
 ui_inv_stat_shot_speed|Vel. de disparo
 ui_inv_locked_unlock_tip|Bloqueado (clic para desbloquear)
 ui_inv_cat_total_items|Total de objetos: %d
+ui_inv_footer_queue_hint|Arrastra o usa Arriba / Abajo
+ui_inv_footer_battle_hint|Cambios solo para esta batalla

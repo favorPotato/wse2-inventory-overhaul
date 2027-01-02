@@ -349,6 +349,18 @@ void BuildPaneUi(ListWindowState& st, PaneState& pane, RglContainerWidget* root)
         if (st.helpBtn) {
             SetButtonIconOverlay(st.helpBtn, wse2_inv::assets::UiIcon::HelpQuestion,
                                  kHelpW, kGoldBtnH, 0.0155f, kColorBtnInk);
+            const float badgeH = 0.0066f;
+            const float badgeW = badgeH * aspect;
+            st.helpBadge = CreateSolidFramedBox(
+                root,
+                helpX + kHelpW - badgeW - 0.0014f,
+                goldBtnY + kGoldBtnH - badgeH - 0.0014f,
+                badgeW, badgeH, kZEdgeScrollbar,
+                kColorHelpBadgeFill, kColorHelpBadgeBorder, 0.0011f);
+            if (st.helpBadge) {
+                st.helpBadge->disable();
+                st.helpBadge->hide();
+            }
         }
     } else {
         // Left header: [Title] [Gold Text (Trade only)] [>>]
@@ -856,32 +868,40 @@ void BuildCenterAndChromeUi(ListWindowState& st, RglContainerWidget* root, MbInv
                                            kColorDropScrollTrack, kColorDropScrollThumb);
 
     // 5. Solid Dark-Walnut Depth-Writing Help Popover Overlay (bucket 9, zOffset +28/+30)
-    static const char* const kHelpKeys[kNumHelpLines] = {
-        "ui_inv_help_shortcuts",
-        "ui_inv_help_click_stack",
-        "ui_inv_help_alt_click",
-        "ui_inv_help_shift_click",
-        "ui_inv_help_ctrl_click",
-        "ui_inv_help_equip",
-        "ui_inv_help_click_weapon",
-        "ui_inv_help_switch_comp",
-        "ui_inv_help_battle_rules",
-        "ui_inv_help_battle_lock",
-        "ui_inv_help_battle_revert",
+    //    Shortcuts are always shown; Queue Sorting and Battle Rules appear only when active.
+    struct HelpEntryDef {
+        const char* key;
+        const char* fallback;
+        bool        isHeader;
     };
-    static const char* const kHelpFallbacks[kNumHelpLines] = {
-        "Shortcuts",
-        "Click stacked item \xE2\x80\x94 Adjust transfer amount",
-        "Alt + Click \xE2\x80\x94 Transfer 1",
-        "Shift + Click \xE2\x80\x94 Transfer 10",
-        "Ctrl + Click \xE2\x80\x94 Transfer stack",
-        "Right-click / Drag gear \xE2\x80\x94 Equip or unequip",
-        "Click equipped weapon \xE2\x80\x94 Switch comparison target",
-        "Q / E \xE2\x80\x94 Switch companion",
-        "Battle Rules",
-        "Cannot switch companion or mount during battle",
-        "Battle baggage changes apply to this battle only and revert afterward",
+    HelpEntryDef helpDefs[kMaxHelpLines]{};
+    int helpCount = 0;
+    auto pushHelp = [&](const char* key, const char* fallback, bool isHeader) {
+        if (helpCount < kMaxHelpLines) {
+            helpDefs[helpCount++] = {key, fallback, isHeader};
+        }
     };
+
+    pushHelp("ui_inv_help_shortcuts",    "Shortcuts", true);
+    pushHelp("ui_inv_help_click_stack",  "Click stacked item - Adjust transfer amount", false);
+    pushHelp("ui_inv_help_alt_click",    "Alt + Click - Transfer 1", false);
+    pushHelp("ui_inv_help_shift_click",  "Shift + Click - Transfer 10", false);
+    pushHelp("ui_inv_help_ctrl_click",   "Ctrl + Click - Transfer stack", false);
+    pushHelp("ui_inv_help_equip",        "Right-click / Drag gear - Equip or unequip", false);
+    pushHelp("ui_inv_help_click_weapon", "Click equipped weapon - Switch comparison target", false);
+    pushHelp("ui_inv_help_switch_comp",  "Q / E - Switch companion", false);
+
+    if (st.leftOrderedSlots) {
+        pushHelp("ui_inv_help_queue_section",      "Queue Sorting", true);
+        pushHelp("ui_inv_help_ordered_drag",       "Drag item - Reorder or insert at position", false);
+        pushHelp("ui_inv_help_ordered_keys",       "Up / Down - Move selected item", false);
+        pushHelp("ui_inv_help_ordered_keys_shift", "Shift + Up / Down - Move to top or bottom", false);
+    }
+    if (st.isBattleMode) {
+        pushHelp("ui_inv_help_battle_rules",  "Battle Rules", true);
+        pushHelp("ui_inv_help_battle_lock",   "Cannot switch companion or mount during battle", false);
+        pushHelp("ui_inv_help_battle_revert", "Battle baggage changes apply to this battle only and revert afterward", false);
+    }
 
     const float helpPadX        = 0.014f;
     const float helpPadY        = 0.013f;
@@ -896,11 +916,11 @@ void BuildCenterAndChromeUi(ListWindowState& st, RglContainerWidget* root, MbInv
     const RglVector2 hdrSize{kHdrFontH * aspect, kHdrFontH};
     const RglVector2 bodySize{kBodyFontH * aspect, kBodyFontH};
 
-    std::string rawLines[kNumHelpLines];
+    std::string rawLines[kMaxHelpLines];
     float maxMeasuredW = 0.0f;
-    for (int i = 0; i < kNumHelpLines; ++i) {
-        const bool isHdr = (i == 0 || i == kHelpBattleHdrIdx);
-        const std::string raw = TrimTrailingSpaces(LocText(kHelpKeys[i], kHelpFallbacks[i]));
+    for (int i = 0; i < helpCount; ++i) {
+        const bool isHdr = helpDefs[i].isHeader;
+        const std::string raw = TrimTrailingSpaces(LocText(helpDefs[i].key, helpDefs[i].fallback));
         const char* bullet = ContainsCjkIdeograph(raw) ? "\xC2\xB7   " : "\xC2\xB7  ";
         rawLines[i] = isHdr ? raw : (std::string(bullet) + raw);
         const float w = MeasureTextWidth(rawLines[i], isHdr ? hdrSize : bodySize) + (isHdr ? 0.0f : kHelpIndent);
@@ -911,13 +931,13 @@ void BuildCenterAndChromeUi(ListWindowState& st, RglContainerWidget* root, MbInv
     const float helpW     = std::clamp(maxMeasuredW + 2.0f * helpPadX + 0.008f, 0.185f, maxAllowedHelpW);
     const float helpTextW = helpW - 2.0f * helpPadX;
 
-    std::string formattedLines[kNumHelpLines];
-    bool isTwoLine[kNumHelpLines]{};
-    float lineH[kNumHelpLines]{};
+    std::string formattedLines[kMaxHelpLines];
+    bool isTwoLine[kMaxHelpLines]{};
+    float lineH[kMaxHelpLines]{};
     float totalContentH = helpPadY;
-    for (int i = 0; i < kNumHelpLines; ++i) {
-        const bool isHdr = (i == 0 || i == kHelpBattleHdrIdx);
-        if (i == kHelpBattleHdrIdx) totalContentH += kSecGap;
+    for (int i = 0; i < helpCount; ++i) {
+        const bool isHdr = helpDefs[i].isHeader;
+        if (isHdr && i > 0) totalContentH += kSecGap;
         if (isHdr) {
             formattedLines[i] = rawLines[i];
             lineH[i] = kHdrH;
@@ -944,9 +964,9 @@ void BuildCenterAndChromeUi(ListWindowState& st, RglContainerWidget* root, MbInv
 
     float curTop = helpTopY - helpPadY;
     int divIdx = 0;
-    for (int i = 0; i < kNumHelpLines; ++i) {
-        const bool isHdr = (i == 0 || i == kHelpBattleHdrIdx);
-        if (i == kHelpBattleHdrIdx) curTop -= kSecGap;
+    for (int i = 0; i < helpCount; ++i) {
+        const bool isHdr = helpDefs[i].isHeader;
+        if (isHdr && i > 0) curTop -= kSecGap;
         const float h = lineH[i];
         const float y = curTop - h;
         const float indent = isHdr ? 0.0f : kHelpIndent;
@@ -970,7 +990,7 @@ void BuildCenterAndChromeUi(ListWindowState& st, RglContainerWidget* root, MbInv
             st.helpLines[i]->hide();
         }
         curTop = y;
-        if (isHdr && divIdx < 2) {
+        if (isHdr && divIdx < kMaxHelpDividers) {
             curTop -= 0.0014f;
             st.helpDividers[divIdx] = CreateSolidBarWidget(
                 root, st.helpX + helpPadX, curTop, helpTextW, 0.0014f, kZHelpChild, kColorHelpDivider);
@@ -998,6 +1018,11 @@ void BuildCenterAndChromeUi(ListWindowState& st, RglContainerWidget* root, MbInv
 
     st.dragPaneHiLeft  = makeDragHiFrame(kLeftPaneX,  kWinBotY, kSidePaneW, kWinH);
     st.dragPaneHiRight = makeDragHiFrame(kRightPaneX, kWinBotY, kSidePaneW, kWinH);
+    st.dragInsertBar   = CreateSolidBarWidget(root, st.leftPane.innerX, kListTopY,
+                                              st.leftPane.innerW, 0.0036f, kZDragHighlight, kColorDragTargetHot);
+    if (st.dragInsertBar) {
+        st.dragInsertBar->hide();
+    }
     for (int s = 0; s < 9; ++s) {
         RglWidget* ew = win ? win->equipSlotWidget(0, s) : nullptr;
         const RglVector2 pos = ew ? ew->absPos() : RglVector2{0.0f, 0.0f};
