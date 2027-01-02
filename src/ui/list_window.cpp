@@ -303,12 +303,13 @@ void HookFrameMove(MbInventoryWindow* win, float dt) {
         st.rightPane.vScrollbar.dragging ||
         st.dropScrollbar.dragging;
     bool drawerInteracted = false;
+    bool drawerSubmitted  = false;
 
     UpdateDragActivationAndVisuals(st, win, input, cursor, dt);
     ProcessPaneInput(st, st.leftPane, st.rightPane, win, input, cursor, scrollDelta,
-                     boxConsumedEsc, anySbConsumed, drawerInteracted);
+                     boxConsumedEsc, anySbConsumed, drawerInteracted, drawerSubmitted);
     ProcessPaneInput(st, st.rightPane, st.leftPane, win, input, cursor, scrollDelta,
-                     boxConsumedEsc, anySbConsumed, drawerInteracted);
+                     boxConsumedEsc, anySbConsumed, drawerInteracted, drawerSubmitted);
     ProcessCenterAndDragInput(st, win, input, cursor, scrollDelta,
                               boxConsumedEsc, anySbConsumed, drawerInteracted);
 

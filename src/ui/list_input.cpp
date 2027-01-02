@@ -85,7 +85,7 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
                       MbInventoryWindow* win, const RglInputManager* input,
                       const RglVector2& cursor, int32_t scrollDelta,
                       bool& ioEscConsumed, bool& ioAnySbConsumed,
-                      bool& ioDrawerInteracted) {
+                      bool& ioDrawerInteracted, bool& ioDrawerSubmitted) {
     const bool altDown   = input->keyDown(kKeyLAlt)   || input->keyDown(kKeyRAlt);
     const bool shiftDown = input->keyDown(kKeyLShift) || input->keyDown(kKeyRShift);
     const bool ctrlDown  = input->keyDown(kKeyLCtrl)  || input->keyDown(kKeyRCtrl);
@@ -285,6 +285,9 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
                 }
                 CloseBatchDrawer(pane);
                 ioDrawerInteracted = true;
+                ioDrawerSubmitted  = true;
+                ClearNativeTooltip();
+                st.hadItemTooltip  = false;
                 st.dirtyRefresh = true;
             };
 
@@ -433,8 +436,8 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
             continue;
         }
 
-        // Cursor-proximity item tooltip + active companion requirement checks (suppressed while dragging)
-        if (i == newHoveredRow && !st.customDragging) {
+        // Cursor-proximity item tooltip + active companion requirement checks (suppressed while dragging or on drawer submit)
+        if (i == newHoveredRow && !st.customDragging && !ioDrawerSubmitted) {
             const MbItem item{rowCopy.itemId, rowCopy.itemFlags};
             UpdateEightStatIcons(st, &item);
 

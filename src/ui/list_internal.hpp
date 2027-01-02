@@ -639,7 +639,7 @@ void ProcessPaneInput(ListWindowState& st, PaneState& pane, PaneState& oppPane,
                       MbInventoryWindow* win, const RglInputManager* input,
                       const RglVector2& cursor, int32_t scrollDelta,
                       bool& ioEscConsumed, bool& ioAnySbConsumed,
-                      bool& ioDrawerInteracted);
+                      bool& ioDrawerInteracted, bool& ioDrawerSubmitted);
 void UpdateDragActivationAndVisuals(ListWindowState& st, MbInventoryWindow* win,
                                     const RglInputManager* input, const RglVector2& cursor,
                                     float dt);
