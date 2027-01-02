@@ -162,6 +162,7 @@ class PopTachengRealModTests(unittest.TestCase):
     def test_verify_and_full_lifecycle_cross_layer(self) -> None:
         with tempfile.TemporaryDirectory(prefix="pop_tacheng_e2e_") as tmp_dir:
             mod_dir = self._copy_mod(tmp_dir)
+            had_lua_dir = os.path.exists(os.path.join(mod_dir, "lua"))
             orig_snapshot = snapshot_tree(mod_dir)
             orig_ctx = PatchContext(mod_dir, dry_run=True)
             orig_scripts = orig_ctx.scripts.count()
@@ -511,7 +512,17 @@ class PopTachengRealModTests(unittest.TestCase):
             res = restore(mod_dir)
             snap_restored = snapshot_tree(mod_dir)
             self.assertEqual(snap_restored, orig_snapshot, "restore() must match pre-inject SHA-256 byte-for-byte")
-            self.assertFalse(os.path.exists(os.path.join(mod_dir, "lua")), "Created lua/ dir must be cleaned up")
+            if not had_lua_dir:
+                self.assertFalse(os.path.exists(os.path.join(mod_dir, "lua")), "Created lua/ dir must be cleaned up")
+            else:
+                self.assertFalse(
+                    os.path.exists(os.path.join(mod_dir, "lua", "wse2_inv")),
+                    "Created lua/wse2_inv/ dir must be cleaned up",
+                )
+                self.assertFalse(
+                    os.path.exists(os.path.join(mod_dir, "lua", "wse2_inv_pop")),
+                    "Created lua/wse2_inv_pop/ dir must be cleaned up",
+                )
 
             # Report metrics clearly in test output.
             print(
