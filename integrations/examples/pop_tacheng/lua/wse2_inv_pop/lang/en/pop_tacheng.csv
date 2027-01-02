@@ -1,0 +1,14 @@
+pop_title_camp_bs_pending|Harold - Pending Repair Queue
+pop_title_camp_bs_ready|Harold - Completed Repair Queue
+pop_title_camp_vet_pending|Derafsh - Pending Horse Care Queue
+pop_title_camp_vet_ready|Derafsh - Completed Horse Care Queue
+pop_title_order_bs_pending|Order Blacksmith - Pending Enhancement Queue
+pop_title_order_bs_ready|Order Blacksmith - Completed Enhancement Queue
+pop_qst_grain_accept_packs|I think {reg5} packs of grain will let us start the planting. Hopefully, we can find charitable people to help us with the rest.
+pop_qst_grain_accept_units|I think {reg5} units of grain will let us start the planting. Hopefully, we can find charitable people to help us with the rest.
+pop_qst_grain_turnin_packs|Indeed. I brought you {reg5} packs of grain.
+pop_qst_grain_turnin_units|Indeed. I brought you {reg5} units of grain.
+pop_qst_grain_log_packs|The elder of the village of {s3} asked you to bring them {reg5} packs of grain.
+pop_qst_grain_log_units|The elder of the village of {s3} asked you to bring them {reg5} units of grain.
+pop_qst_camp_supplies_log_packs|In order to make {s54} more hospitable, {s2} would need: 3 Sumpter Horses, 3 packs of Tools, {reg1} packs of Dried Meat and {reg2} packs of Ale.
+pop_qst_camp_supplies_log_units|In order to make {s54} more hospitable, {s2} would need: 3 Sumpter Horses, 3 packs of Tools, {reg1} units of Dried Meat and {reg2} units of Ale.

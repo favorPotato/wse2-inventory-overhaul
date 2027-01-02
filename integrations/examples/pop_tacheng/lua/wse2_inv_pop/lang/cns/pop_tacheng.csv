@@ -1,0 +1,14 @@
+pop_title_camp_bs_pending|哈 罗 德  - 待 修 理 列 表 
+pop_title_camp_bs_ready|哈 罗 德  - 已 修 理 列 表 
+pop_title_camp_vet_pending|德 拉 许  - 待 照 料 列 表 
+pop_title_camp_vet_ready|德 拉 许  - 已 照 料 列 表 
+pop_title_order_bs_pending|骑 士 团 铁 匠  - 待 强 化 列 表 
+pop_title_order_bs_ready|骑 士 团 铁 匠  - 已 强 化 列 表 
+pop_qst_grain_accept_packs|我 想  {reg5} 袋 谷 物 就 足 够 让 我 们 开 始 播 种 . 非 常 希 望 , 我 们 能 找 到 好 心 的 人 们 帮 我 们 解 决 剩 下 的 部 分 .
+pop_qst_grain_accept_units|我 想  {reg5} 份 谷 物 就 足 够 让 我 们 开 始 播 种 . 非 常 希 望 , 我 们 能 找 到 好 心 的 人 们 帮 我 们 解 决 剩 下 的 部 分 .
+pop_qst_grain_turnin_packs|没 错 . 我 给 你 带 来 了  {reg5} 袋 谷 物 .
+pop_qst_grain_turnin_units|没 错 . 我 给 你 带 来 了  {reg5} 份 谷 物 .
+pop_qst_grain_log_packs|{s3} 的 村 长 要 你 搞 到  {reg5} 袋 谷 物 给 他 .
+pop_qst_grain_log_units|{s3} 的 村 长 要 你 搞 到  {reg5} 份 谷 物 给 他 .
+pop_qst_camp_supplies_log_packs|为 了 让  {s54} 更 为 宜 居 , {s2} 需 要 : 3 匹 驮 马 , 3 组 工 具 , {reg1} 组 风 干 肉 和  {reg2} 组 麦 芽 酒 .
+pop_qst_camp_supplies_log_units|为 了 让  {s54} 更 为 宜 居 , {s2} 需 要 : 3 匹 驮 马 , 3 组 工 具 , {reg1} 份 风 干 肉 和  {reg2} 份 麦 芽 酒 .
