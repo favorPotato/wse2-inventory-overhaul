@@ -3,6 +3,7 @@
 #include "core/common.hpp"
 #include "core/config.hpp"
 #include "core/hook.hpp"
+#include "core/lua_bridge.hpp"
 #include "core/storage_adapter.hpp"
 #include "ui/list_window.hpp"
 #include "core/vm_opcodes.hpp"
@@ -264,9 +265,10 @@ bool TakeOneFromDynSlot(int32_t troopNo, int32_t invIdx, MbItem& outItem) {
 void InstallConfiguredFeatureHooks() {
     dyn_internal::HookInstallStats stats{};
 
-    // 0. Unconditional thin executeWSE dispatch (4009 always active; 4008/4010/4011 gated on
-    //    use_list_inventory; 4000..4007 gated on use_dynamic_inventory).
+    // 0. Unconditional thin executeWSE dispatch (4009/4013 always active; 4008/4010/4011 gated on
+    //    use_list_inventory; 4000..4007/4012 gated on use_dynamic_inventory) and Lua bridge hooks.
     stats.track("mbStatement::executeWSE", InstallWseOpcodeDispatchHook());
+    stats.track("WSELuaManager (lua_bridge)", InstallLuaBridgeHooks());
 
     // 1. Independent switch: can_stash_horses
     if (g_config.can_stash_horses) {

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/config.hpp"
+#include "core/csv_table.hpp"
 #include "core/inv_core_logic.hpp"
 #include "core/rva.hpp"
 #include "core/x64_decode.hpp"
@@ -1806,6 +1807,69 @@ int TestOrderedSlotHelpersDynAndVanilla() {
     return 0;
 }
 
+int TestCsvTableAndLuaHelpers() {
+    CsvTable table;
+    CHECK(table.Size() == 0);
+    CHECK(table.Find("k_missing") == nullptr);
+
+    // BOM stripping, CRLF & LF, comments, empty lines, empty keys, missing separator, \n unescape
+    const std::string enBuf =
+        "\xEF\xBB\xBF"
+        "# comment line\r\n"
+        "\r\n"
+        "no_separator_line\r\n"
+        "|empty_key_value\r\n"
+        "k_hello|Hello\r\n"
+        "k_multi|Line1\\nLine2\\nLine3\n"
+        "k_pipe|left|right\r\n"
+        "k_only_en|English Only\r\n";
+    CHECK(table.LoadBuffer(enBuf) == 4);
+    CHECK(table.Size() == 4);
+    CHECK(table.Find("k_hello") && *table.Find("k_hello") == "Hello");
+    CHECK(table.Find("k_multi") && *table.Find("k_multi") == "Line1\nLine2\nLine3");
+    CHECK(table.Find("k_pipe") && *table.Find("k_pipe") == "left|right");
+    CHECK(table.Find("k_only_en") && *table.Find("k_only_en") == "English Only");
+    CHECK(table.Find("") == nullptr);
+
+    // Overlay merge overrides existing keys and retains missing keys
+    const std::string cnsBuf =
+        "k_hello|Ni Hao\r\n"
+        "k_new|New Entry";
+    CHECK(table.LoadBuffer(cnsBuf) == 2);
+    CHECK(table.Size() == 5);
+    CHECK(*table.Find("k_hello") == "Ni Hao");
+    CHECK(*table.Find("k_only_en") == "English Only");
+    CHECK(*table.Find("k_new") == "New Entry");
+
+    table.Clear();
+    CHECK(table.Size() == 0);
+    CHECK(table.Find("k_hello") == nullptr);
+
+    // Safe relative CSV path validation
+    CHECK(IsSafeRelativeCsvPath("languages/en/custom.csv"));
+    CHECK(IsSafeRelativeCsvPath("lua\\my_plugin\\en\\ui.csv"));
+    CHECK(IsSafeRelativeCsvPath("a/b..c/file.csv")); // ".." is not a standalone segment
+    CHECK(!IsSafeRelativeCsvPath(""));
+    CHECK(!IsSafeRelativeCsvPath("/etc/passwd"));
+    CHECK(!IsSafeRelativeCsvPath("\\windows\\win.ini"));
+    CHECK(!IsSafeRelativeCsvPath("C:/foo/bar.csv"));
+    CHECK(!IsSafeRelativeCsvPath("foo:bar.csv"));
+    CHECK(!IsSafeRelativeCsvPath("../secret.csv"));
+    CHECK(!IsSafeRelativeCsvPath("a/../b.csv"));
+    CHECK(!IsSafeRelativeCsvPath("a/b/.."));
+    CHECK(!IsSafeRelativeCsvPath("a\\..\\b.csv"));
+    CHECK(!IsSafeRelativeCsvPath(std::string_view("a/b\0c.csv", 9)));
+
+    // NormalizeLuaHandlerName (trim + ASCII lowercase + ' ' -> '_')
+    CHECK(NormalizeLuaHandlerName("  My Handler Name\t\r\n") == "my_handler_name");
+    CHECK(NormalizeLuaHandlerName("FooBar_123") == "foobar_123");
+    CHECK(NormalizeLuaHandlerName("   ") == "");
+    CHECK(NormalizeLuaHandlerName("a b  c") == "a_b__c");
+
+    ++g_passed;
+    return 0;
+}
+
 } // namespace
 
 int main() {
@@ -1829,6 +1893,7 @@ int main() {
     if (TestX64PrologueDecoder() != 0) return 1;
     if (TestTroopLootTroop1539() != 0) return 1;
     if (TestOrderedSlotHelpersDynAndVanilla() != 0) return 1;
+    if (TestCsvTableAndLuaHelpers() != 0) return 1;
 
     std::printf("[test_inv_core] All %d test suites PASSED!\n", g_passed);
     return 0;

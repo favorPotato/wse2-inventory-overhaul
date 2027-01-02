@@ -8,13 +8,13 @@ For user-facing switches, VM opcodes, and savegame formats see [modding-api.md](
 
 ## 1. Directory Boundaries & Host-Testable Layering
 
-The codebase contains `26` `.cpp` translation units: `11` under `src/core/` and `15` under `src/ui/`. Modules split cleanly along the OS/engine dependency boundary:
+The codebase contains `28` `.cpp` translation units: `13` under `src/core/` and `15` under `src/ui/`. Modules split cleanly along the OS/engine dependency boundary:
 
 - **Host-portable pure C++20 modules** (zero `<windows.h>`, Direct3D 9, or live WSE2 process dependencies):
-  - `src/core/`: `game_types.hpp`, `rva.hpp`, `x64_decode.hpp`, `inv_core_logic.{hpp,cpp}`, `config.{hpp,cpp}` (parser/resolver core)
+  - `src/core/`: `game_types.hpp`, `rva.hpp`, `x64_decode.hpp`, `inv_core_logic.{hpp,cpp}`, `config.{hpp,cpp}` (parser/resolver core), `csv_table.{hpp,cpp}`
   - `src/ui/`: `text_format.{hpp,cpp}`, `trade_ledger.{hpp,cpp}`, `compare_logic.{hpp,cpp}`, `session_model.{hpp,cpp}`
 - **Win32 / RGL / Direct3D 9 runtime modules**:
-  - `src/core/`: `xinput_proxy.cpp`, `hook.{hpp,cpp}`, `common.{hpp,cpp}`, `storage_{vanilla,dynamic}.cpp`, `dyn_hooks.{hpp,cpp}`, `dyn_hooks_internal.hpp`, `dyn_mid_stubs.cpp`, `dyn_troop_hooks.cpp`, `vm_opcodes.{hpp,cpp}`
+  - `src/core/`: `xinput_proxy.cpp`, `hook.{hpp,cpp}`, `common.{hpp,cpp}`, `storage_{vanilla,dynamic}.cpp`, `dyn_hooks.{hpp,cpp}`, `dyn_hooks_internal.hpp`, `dyn_mid_stubs.cpp`, `dyn_troop_hooks.cpp`, `lua_bridge.{hpp,cpp}`, `vm_opcodes.{hpp,cpp}`
   - `src/ui/`: `rgl_utils.{hpp,cpp}`, `atlas_dx9.{hpp,cpp}`, `tooltip_cmp.{hpp,cpp}`, `list_{internal.hpp,build.cpp,widgets.cpp,text_mesh.cpp,render_pane.cpp,render.cpp,actions.cpp,input.cpp,window.{hpp,cpp}}`
 
 Dependencies point inward from runtime glue toward pure logic modules. Because pure modules carry no Win32 or DX9 headers, [tests/run.py](../tests/run.py) compiles `test_inv_core` and `test_ui_session` natively on both Linux and Windows (with optional `--sanitize` enabling ASan + UBSan), validates 11-language CSV parity under `languages/*/inv_overhaul.csv`, and optionally invokes [tests/verify_prologues.py](../tests/verify_prologues.py) against a WSE2 executable.
@@ -36,8 +36,8 @@ No translation unit under `src/ui/` references `MbTroop::inventory()` (`m_items[
 
 The `prolog::` namespace in [src/core/rva.hpp](../src/core/rva.hpp) verifies every hook/patch site plus the load-error exit jump target (`mbGame_loadTroops_errorCall`). Sites activate by feature gate:
 
-1. **Bootstrap, Config & Opcode `4009` (`4` trampolines, always active on a verified WSE2 PE64)**:
-   - `WinMain`, `mbCoreGame::parseModuleIniLine`, `mbCoreGame::initialize`, and `mbStatement::executeWSE` (unconditional dispatch for `4009` `wse_inv_get_config`, passing all non-plugin opcodes through unchanged).
+1. **Bootstrap, Config, Lua Bridge & Opcodes `4009`/`4013` (`6` trampolines, always active on a verified WSE2 PE64)**:
+   - `WinMain`, `mbCoreGame::parseModuleIniLine`, `mbCoreGame::initialize`, `mbStatement::executeWSE` (unconditional dispatch for `4009` `wse_inv_get_config` and `4013` `wse_inv_lua_call`, passing all non-plugin opcodes through unchanged), `WSELuaManager::doMainScript` (binds `_G.wse2_inv` before main script execution via dynamic `lua5164.dll` resolution), and `WSELuaManager::~WSELuaManager` (clears bound `lua_State*` and plugin CSV table).
 2. **Independent Rule Patches (`0..2` sites)**:
    - `mbInventoryWindow::chestHorseCheck` (inline byte patch, `can_stash_horses = 1`).
    - `mbParty::calculateSpeed_invLoop` (mid-function jump bypass when `disable_inventory_speed_penalty = 1`; party-aware mid-stub `MidCalcSpeedAccum` when `disable_inventory_speed_penalty = 2` for either storage mode, or when `disable_inventory_speed_penalty = 0` and `use_dynamic_inventory = 1`).
@@ -50,7 +50,7 @@ The `prolog::` namespace in [src/core/rva.hpp](../src/core/rva.hpp) verifies eve
    - `mbTroopInventory` & `mbTroop` (`12` trampolines): `clear`, `getFirstFreeSlot`, `compactSort`, `getNumInventorySlots`, `getFirstFreeInventorySlot`, `setItem`, `unequipItem`, `unequipItems`, `equipItems`, `equipItemSlot`, `findSuitableItem`, `sortInventoryByValue`.
    - `mbGame` Item Ops (`6` trampolines): `addItemToPlayer`, `addItemsToTroop`, `removeItemsFromTroop`, `ensureTroopInventorySpace`, `addMerchandiseToTroop`, `countItemsOfTroop`.
    - Mission Sync, Window Open, Hourly Heal, Ammo Refill & Speed (`9` permanent + `1` conditional): `storeInventory`, `synchInventory`, `replaceInventoryItem`, `mbMetaMission::prepareEvent`, `mbInventoryWindow::open`, `refillTroops`, `refillItems`, `dischargeItems`, `updateHour_lameLoop` mid-stub, plus conditional `calculateSpeed_invLoop` mid-stub (when `disable_inventory_speed_penalty` is `0` or `2`).
-   - Script VM Dispatch (`2` trampolines): `mbStatement::execute` (24 vanilla opcodes) and `mbStatement::executeWSE` (`4000..4012`: `4009` unconditional, `4008`/`4010`/`4011` under `use_list_inventory = 1`, `4000..4007` and `4012` under `use_dynamic_inventory = 1`).
+   - Script VM Dispatch (`2` trampolines): `mbStatement::execute` (24 vanilla opcodes) and `mbStatement::executeWSE` (`4000..4013`: `4009`/`4013` unconditional, `4008`/`4010`/`4011` under `use_list_inventory = 1`, `4000..4007` and `4012` under `use_dynamic_inventory = 1`).
 
 ### Trampoline vs Mid-Function Stub Mechanics
 
@@ -77,7 +77,7 @@ Each row tracks diff-cache keys (`boundKey64`, `boundLocked`, `boundSelected`, `
 - Symmetric `SessionIncomingTracker` separates newly transferred items into arrival-ordered bottom-docked rows while locked items pin to the top of the main list.
 - Active companion state lives in `ListWindowState::centerTroopNo`.
 - `iwm_equip_other` (`m_mode == 4`) normalizes to `iwm_view` (`0`) preselecting `originalOtherTroopNo` with `tempTroopNo` on the left pane, restoring original mode on close. One-shot opcode `4006` promotes `iwm_loot` (`1`) to `iwm_chest` (`3`).
-- Engine-to-mod callbacks execute via N-param `CallModScriptPreservingState` (`0..32` parameters through `mbStatementBlock::execute`): `wse_inventory_status_bar_refresh` receives `(center_troop_no, original_window_mode, is_battle_mode)`, `wse_inventory_window_closed` (active when `use_list_inventory = 1`) receives `(center_troop_no, original_window_mode, committed, left_troop_no)` once after state/title cleanup and before returning to the caller screen/conversation (suppressed during game unload), and `wse_inventory_item_extra_tooltip` (cached per hovered row and pane generation when `use_list_inventory = 1`) receives `(is_left_pane, troop_id, slot_no, item_id, imod, ordered_rank)` and reads `reg0` + `s0` before register restoration.
+- Engine-to-mod callbacks dispatch Lua-first via `lua_bridge.{hpp,cpp}` (`_G.wse2_inv.callbacks.*`, guarded by `LuaStackGuard` + `lua_pcall`) and fall back to Module System scripts via N-param `CallModScriptPreservingState` (`0..32` parameters through `mbStatementBlock::execute`) when unregistered, errored, or explicitly returning `false`/`nil`: `statusBarRefresh` / `wse_inventory_status_bar_refresh` receives `(center_troop_no, original_window_mode, is_battle_mode)`, `windowClosed` / `wse_inventory_window_closed` (active when `use_list_inventory = 1`) receives `(center_troop_no, original_window_mode, committed, left_troop_no)` once after state/title cleanup and before returning to the caller screen/conversation (suppressed during game unload), and `itemExtraTooltip` / `wse_inventory_item_extra_tooltip` (cached per hovered row and pane generation when `use_list_inventory = 1`) receives `(is_left_pane, troop_id, slot_no, item_id, imod, ordered_rank)`.
 
 ### 4.3 LIFO `TradeSessionLedger` & Depth-Gated `SlotUndoRecorder`
 

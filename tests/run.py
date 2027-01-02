@@ -32,6 +32,7 @@ TEST_SUITES: list[tuple[str, list[str]]] = [
         [
             "tests/test_inv_core.cpp",
             "src/core/config.cpp",
+            "src/core/csv_table.cpp",
             "src/core/inv_core_logic.cpp",
         ],
     ),

@@ -117,8 +117,8 @@ bool TakeOneFromDynSlot(int32_t troopNo, int32_t invIdx, MbItem& outItem);
 // Feature Hook Installation (strictly gated by g_config!)
 // ---------------------------------------------------------------------------
 
-// Installs unconditional executeWSE dispatch (4009 always active; 4008/4010/4011 gated
-// on use_list_inventory; 4000..4007 gated on use_dynamic_inventory), independent
+// Installs unconditional executeWSE dispatch (4009/4013 always active; 4008/4010/4011 gated
+// on use_list_inventory; 4000..4007/4012 gated on use_dynamic_inventory), independent
 // rule hooks (can_stash_horses, disable_inventory_speed_penalty), list UI hooks,
 // and ONLY installs the dynamic inventory + .sav + vanilla VM hooks when
 // g_config.use_dynamic_inventory == true.

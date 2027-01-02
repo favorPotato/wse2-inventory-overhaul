@@ -5,6 +5,7 @@
 #include "core/dyn_hooks_internal.hpp"
 #include "core/hook.hpp"
 #include "core/inv_core_logic.hpp"
+#include "core/lua_bridge.hpp"
 #include "core/storage_adapter.hpp"
 #include "ui/list_window.hpp"
 
@@ -511,6 +512,38 @@ bool HookStatementExecuteWse(MbStatement* stmt,
         const int32_t val = GetConfigInt(g_config, key ? key : "", defaultVal);
         ReturnOp(stmt, localVars, val);
         return true;
+    }
+
+    if (op == kOpWseInvLuaCall) { // 4013: (<handler_name_str>, [arg1], ..., [arg15]) — unconditional
+        if (stmt->m_numOperands < 1) return false;
+        const int32_t strId  = operandIntValues ? operandIntValues[0] : 0;
+        const int32_t opType = operandTypes ? operandTypes[0] : 0;
+        const char* handlerName = ResolveStringOperand(strId, opType);
+
+        int64_t args[15]{};
+        const int32_t extraCount = std::min<int32_t>(stmt->m_numOperands - 1, 15);
+        for (int32_t i = 0; i < extraCount; ++i) {
+            if (operandValues) {
+                args[i] = operandValues[i + 1];
+            } else if (operandIntValues) {
+                args[i] = static_cast<int64_t>(operandIntValues[i + 1]);
+            }
+        }
+
+        bool hasReg0 = false;
+        int64_t reg0Val = 0;
+        bool hasS0 = false;
+        std::string s0Val;
+        const bool ok = CallLuaHandler(handlerName, args, extraCount, hasReg0, reg0Val, hasS0, s0Val);
+        if (hasReg0) {
+            GamePtr<int64_t*>(rva::g_registers)[0] = reg0Val;
+        }
+        if (hasS0) {
+            using RglStrAssignCstrFn = RglString*(*)(RglString*, const char*);
+            GamePtr<RglStrAssignCstrFn>(rva::rglString_assignCstr)(
+                &GamePtr<RglString*>(rva::g_stringRegisters)[0], s0Val.c_str());
+        }
+        return ok;
     }
 
     if (op == kOpSetInventoryLeftTitle) { // 4008: (<string_id_or_sreg>) — list mode

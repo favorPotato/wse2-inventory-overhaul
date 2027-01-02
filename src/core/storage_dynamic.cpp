@@ -33,6 +33,11 @@ TroopDynInv* GetTroopDynInv(int32_t troopNo) {
     return &g_troopInventories[static_cast<size_t>(troopNo)];
 }
 
+TroopStoragePair ResolveTroopStorage(MbGame* game, int32_t troopNo) {
+    if (!game) return {};
+    return TroopStoragePair{game->getTroopSafe(troopNo), GetTroopDynInv(troopNo)};
+}
+
 TroopDynInv* ResolveDynInvFromTroopPtr(const MbTroop* troop, int32_t* outTroopNo) {
     if (outTroopNo) *outTroopNo = -1;
     MbGame* game = GetGame();

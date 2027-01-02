@@ -80,9 +80,16 @@ public:
 extern std::vector<TroopDynInv> g_troopInventories;
 extern TroopDynInv              g_missionStartingInventory;
 
+struct TroopStoragePair {
+    MbTroop*     troop = nullptr;
+    TroopDynInv* dyn   = nullptr;
+    explicit operator bool() const { return troop != nullptr && dyn != nullptr; }
+};
+
 void EnsureTroopInventoriesSized(int32_t numTroops);
 void ClearAllTroopInventories();
 TroopDynInv* GetTroopDynInv(int32_t troopNo);
+TroopStoragePair ResolveTroopStorage(MbGame* game, int32_t troopNo);
 TroopDynInv* ResolveDynInvFromTroopPtr(const MbTroop* troop, int32_t* outTroopNo = nullptr);
 TroopDynInv* ResolveDynInvFromInventoryPtr(const MbTroopInventory* invPtr, int32_t* outTroopNo = nullptr);
 

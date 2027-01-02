@@ -1,6 +1,7 @@
 #include "ui/list_internal.hpp"
 #include "core/config.hpp"
 #include "core/dyn_hooks.hpp"
+#include "core/lua_bridge.hpp"
 #include "core/storage_adapter.hpp"
 #include "ui/tooltip_cmp.hpp"
 
@@ -45,6 +46,10 @@ MbParty* GetMainPartySafe() {
 }
 
 CompanionSwitchPolicy QueryModCompanionSwitchPolicy(ListWindowState& st, int32_t troopNo, int32_t mode) {
+    const LuaSwitchDecision luaDec = TryLuaCanSwitchInventoryTroop(troopNo, mode);
+    if (luaDec == LuaSwitchDecision::Hidden)     return CompanionSwitchPolicy::Hidden;
+    if (luaDec == LuaSwitchDecision::Restricted) return CompanionSwitchPolicy::Restricted;
+    if (luaDec == LuaSwitchDecision::Allowed)    return CompanionSwitchPolicy::Allowed;
     if (st.scriptCanSwitch == -2) {
         st.scriptCanSwitch = FindModScriptByName("cf_wse_can_switch_inventory_troop");
     }
@@ -187,6 +192,7 @@ int32_t CountDiscardPaneItems(const ListWindowState& st) {
 
 void NotifyModStatusBarRefresh(ListWindowState& st, int32_t mode) {
     if (!g_config.use_dynamic_inventory) return;
+    if (TryLuaStatusBarRefresh(st.centerTroopNo, mode, st.isBattleMode)) return;
     if (st.scriptStatusBar == -2) {
         st.scriptStatusBar = FindModScriptByName("wse_inventory_status_bar_refresh");
     }
@@ -206,6 +212,15 @@ void NotifyModWindowClosed(ListWindowState& st,
                            bool committed,
                            int32_t leftTroopNo) {
     if (!g_config.use_list_inventory || IsGameUnloading()) return;
+    static bool s_inWindowClosed = false;
+    if (s_inWindowClosed) return;
+    struct ScopedClosedGuard {
+        bool& flag;
+        explicit ScopedClosedGuard(bool& f) : flag(f) { flag = true; }
+        ~ScopedClosedGuard() { flag = false; }
+    } closedGuard(s_inWindowClosed);
+
+    if (TryLuaWindowClosed(centerTroopNo, originalMode, committed, leftTroopNo)) return;
     if (st.scriptWindowClosed == -2) {
         st.scriptWindowClosed = FindModScriptByName("wse_inventory_window_closed");
     }

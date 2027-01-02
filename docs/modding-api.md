@@ -56,10 +56,11 @@ enable_log = 0
 
 `NormalizeConfig` and `InstallConfiguredFeatureHooks` (in [src/core/config.cpp](../src/core/config.cpp)) enforce strict coupling and minimize the active hook surface:
 
-- **Opcode `4009` (`wse_inv_get_config`) is always available.** `InstallWseOpcodeDispatchHook()` is installed unconditionally and passes all non-plugin opcodes straight through to the original `mbStatement::executeWSE`.
+- **Opcode `4009` (`wse_inv_get_config`) and opcode `4013` (`wse_inv_lua_call`) are always available.** `InstallWseOpcodeDispatchHook()` is installed unconditionally and passes all non-plugin opcodes straight through to the original `mbStatement::executeWSE`.
+- **The `wse2_inv` Lua bridge hooks (`WSELuaManager::doMainScript`, `WSELuaManager::~WSELuaManager`) are installed unconditionally** whenever `lua5164.dll` is loaded by WSE2. Unconditional helpers are always bound; list-only and dynamic helpers are registered only when their respective switches are enabled.
 - **`use_dynamic_inventory = 1` forces `use_list_inventory = 1`**. The native fixed-grid UI cannot display arbitrary-length inventories or stacked quantities.
 - **`use_dynamic_inventory = 0` forces `stack_consumables_by_unit = 0`** and installs **zero** dynamic storage, `.sav` V1, or opcode `4000..4007` / `4012` hooks. Troop storage and `.sav` serialization remain 100% vanilla `m_items[96]`.
-- When **`use_list_inventory = 1` and `use_dynamic_inventory = 0`**, only the list UI hooks, `.sav.locks` sidecar hooks, `wse_inventory_window_closed`, and opcodes `4008` / `4010` / `4011` are active (alongside unconditional `4009`).
+- When **`use_list_inventory = 1` and `use_dynamic_inventory = 0`**, only the list UI hooks, `.sav.locks` sidecar hooks, `wse_inventory_window_closed`, and opcodes `4008` / `4010` / `4011` are active (alongside unconditional `4009` / `4013`).
 
 ### 1.5 Independent Switch Semantics
 
@@ -167,16 +168,16 @@ When `use_dynamic_inventory = 1`, [src/core/vm_opcodes.cpp](../src/core/vm_opcod
 
 ---
 
-## 4. New WSE2 Opcodes (`4000..4012`) & `header_operations.py`
+## 4. New WSE2 Opcodes (`4000..4013`) & `header_operations.py`
 
 ### 4.1 Activation Gates & Execution Traits
 
 - Opcodes **`4000..4007`** and **`4012`** require `use_dynamic_inventory = 1`.
 - Opcodes **`4008`**, **`4010`**, and **`4011`** require `use_list_inventory = 1` (therefore active when either `use_list_inventory = 1` or `use_dynamic_inventory = 1`).
-- Opcode **`4009`** is **unconditional** (active even when both `use_list_inventory = 0` and `use_dynamic_inventory = 0`).
-- **None** of `4000..4012` are `can_fail_operations`.
+- Opcodes **`4009`** and **`4013`** are **unconditional** (active even when both `use_list_inventory = 0` and `use_dynamic_inventory = 0`).
+- Only **`4013`** is a `can_fail_operations` opcode (silently returns `false` when Lua is unavailable or the handler is unregistered so `try_begin / else_try` can fall back cleanly).
 - Only **`4000`**, **`4005`**, **`4009`**, and **`4010`** are `lhs_operations` (writing operand 0).
-- Opcodes **`4002`** and **`4003`** write their return values to **`reg0`**.
+- Opcodes **`4002`** and **`4003`** write their return values to **`reg0`**; **`4013`** optionally writes `reg0` and `s0` from Lua return values.
 
 ### 4.2 Per-Opcode Specification
 
@@ -242,10 +243,20 @@ When `use_dynamic_inventory = 1`, [src/core/vm_opcodes.cpp](../src/core/vm_opcod
 
 13. **`4012` — `wse_inv_set_status_bar_tooltip` `(section1_str_or_sreg, [section2_str_or_sreg], [section3_str_or_sreg], [section4_str_or_sreg])`**
     Requires `use_dynamic_inventory = 1`. Sets a unified multi-line hover tooltip displayed immediately (`0ms`) when hovering anywhere over the right-pane footer bar. Accepts up to `4` sections; lines inside each section split on `\n` or `^` (with automatic CJK/ASCII boundary spacing). All non-empty sections render stacked with visual spacer lines between them, and multi-line sections highlight their first line in gold. Passing `""` for all sections clears the tooltip; resets automatically on game unload (`mbGame::unload`).
+
+14. **`4013` — `wse_inv_lua_call` `(handler_name_str_or_sreg, [arg1], ..., [arg15])` [can_fail]**
+    Unconditional (always active regardless of feature switches). Resolves operand 0, normalizes it (trim ASCII whitespace, lowercase ASCII, `' ' -> '_'`), and invokes `wse2_inv.handlers[normalized_name](arg1, ..., argN)` (up to `15` extra integer operands).
+    - If Lua is not ready or the handler is not registered, returns `false` silently (zero warnings/errors) for clean `try_begin / else_try` fallback.
+    - If `lua_pcall` raises an error, logs a warning and returns `false`.
+    - Return-value mapping (first 3 return values):
+      - `ret1` boolean: `ok = ret1`; optional `ret2` number writes `reg0`; optional `ret3` string writes `s0`.
+      - `ret1` number: `ok = true`, writes `reg0 = ret1`; optional `ret2` string writes `s0`.
+      - `ret1` string: `ok = true`, writes `s0 = ret1`.
+      - `ret1` nil: `ok = true`.
 ### 4.3 `header_operations.py` Snippet
 
 ```python
-# wse2_inv dynamic inventory & list UI opcodes (none belong in can_fail_operations)
+# wse2_inv dynamic inventory & list UI opcodes (only 4013 belongs in can_fail_operations)
 troop_inventory_slot_get_quantity = 4000 # (troop_inventory_slot_get_quantity, <destination>, <troop_id>, <slot_no>),
 troop_inventory_slot_set_quantity = 4001 # (troop_inventory_slot_set_quantity, <troop_id>, <slot_no>, <quantity>),
 troop_inventory_slot_add_quantity = 4002 # (troop_inventory_slot_add_quantity, <troop_id>, <slot_no>, <delta_quantity>), # writes new qty to reg0
@@ -259,6 +270,11 @@ wse_inv_get_config                = 4009 # (wse_inv_get_config, <destination>, <
 wse_inv_is_item_locked            = 4010 # (wse_inv_is_item_locked, <destination>, <item_id>, <imod>),
 wse_inv_set_left_ordered_slots    = 4011 # (wse_inv_set_left_ordered_slots, [enabled], [target_troop_id]), # 1=enable (default), optional pre-open no-merge troop
 wse_inv_set_status_bar_tooltip    = 4012 # (wse_inv_set_status_bar_tooltip, <section1_str_or_sreg>, [section2_str_or_sreg], [section3_str_or_sreg], [section4_str_or_sreg]),
+wse_inv_lua_call                  = 4013 # (wse_inv_lua_call, <handler_name_str_or_sreg>, [arg1], ..., [arg15]), # can_fail; invokes wse2_inv.handlers[name]
+
+can_fail_operations += [
+    wse_inv_lua_call,
+]
 
 lhs_operations += [
     troop_inventory_slot_get_quantity,
@@ -270,9 +286,16 @@ lhs_operations += [
 
 ---
 
-## 5. Optional Engine -> Mod Callback Scripts
+## 5. Optional Engine -> Mod Callbacks (Lua-First, MS Fallback)
 
-### 5.1 Execution & State Preservation
+For all four engine callbacks below, the engine first checks `_G.wse2_inv.callbacks.<name>`. Every Lua invocation is protected with `LuaStackGuard` and `lua_pcall`; errors log a warning and fall back 100% to the corresponding Module System script.
+
+- `canSwitchInventoryTroop(troopNo, mode)`: returns `true` -> `Allowed`, `false` -> `Hidden`, integer `0` -> `Hidden`, `-1` -> `Restricted`, other non-zero integer -> `Allowed`, `nil`/error/unregistered -> MS fallback.
+- `statusBarRefresh(centerTroopNo, mode, isBattleMode)`: takes over unless unregistered, errored, or explicitly returning `false`.
+- `windowClosed(centerTroopNo, origMode, committed, leftTroopNo)`: takes over unless unregistered, errored, or explicitly returning `false` (guarded by `!IsGameUnloading()` and non-reentrant single-shot close semantics).
+- `itemExtraTooltip(isLeft, troopNo, slotNo, itemId, imod, orderedRank)`: takes over unless unregistered, errored, or explicitly returning `false`. Returning a non-empty string (and optional `colorArgb > 1`) displays the extra lines; returning `""` or `nil` takes over with no extra lines.
+
+### 5.1 Module System Execution & State Preservation
 
 Callbacks execute synchronously through `CallModScriptPreservingState`, which supports `0..32` parameters (zero-padded in `int64_t[32]` via `mbStatementBlock::execute`) while saving and restoring:
 
@@ -360,9 +383,49 @@ Example Module System script skeleton:
 
 ---
 
-## 6. Savegame Binary Format (`.sav` V1) & `.sav.locks` Sidecar
+## 6. Lua Bridge API (`_G.wse2_inv`)
 
-### 6.1 Per-Troop `.sav` V1 Format (`use_dynamic_inventory = 1`)
+Bound right before `WSELuaManager::doMainScript` runs by dynamically resolving Lua 5.1 / LuaJIT C API symbols from `lua5164.dll` (zero static import dependency).
+
+### 6.1 Subtables
+
+- `wse2_inv.callbacks`: Optional engine-to-mod callbacks (`canSwitchInventoryTroop`, `statusBarRefresh`, `windowClosed`, `itemExtraTooltip`).
+- `wse2_inv.handlers`: Optional handlers invoked by opcode `4013` (`wse_inv_lua_call`). Keys are normalized (`trim`, ASCII lowercase, `' ' -> '_'`).
+
+### 6.2 Functions
+
+- **Unconditional**:
+  - `getVersion() -> string`
+  - `getLanguage() -> string`
+  - `getModuleName() -> string`
+  - `getModulePath() -> string`
+  - `getNumItems() -> integer`
+  - `getConfig(key [, defaultVal=0]) -> integer`
+  - `loc(key [, fallback]) -> string` (lookup order: plugin `CsvTable` -> native `mbLanguageManager::tryGetText` -> `fallback` -> `key`)
+  - `loadCsv(relPath) -> ok, count` (module-relative UTF-8 pipe-delimited CSV loaded via Win32 `CreateFileW` with automatic `\\?\` long-path handling; existing `0`-byte empty CSV files succeed and return `true, 0`)
+  - `loadLocaleCsv(dirRelPath, filename) -> ok, totalCount` (loads `<dirRelPath>/en/<filename>` then overlays `<dirRelPath>/<lang>/<filename>` when `lang != "en"`; existing `0`-byte empty CSV files count as loaded with `0` added entries)
+  - `clearCsv() -> nil`
+  - `isWindowOpen() -> boolean`
+- **List-only gated (`use_list_inventory = 1`)**:
+  - `setLeftTitle(text)` (`4008`)
+  - `isItemLocked(itemId, imod) -> boolean` (`4010`)
+  - `setLeftOrderedSlots([enabled=true [, targetTroopNo=-1]])` (`4011`)
+- **Dynamic gated (`use_dynamic_inventory = 1`)**:
+  - `slotGetQuantity(troopNo, slotNo) -> integer` (`4000`)
+  - `slotSetQuantity(troopNo, slotNo, qty)` (`4001`)
+  - `slotAddQuantity(troopNo, slotNo, delta) -> integer` (`4002`)
+  - `moveSlotItem(srcTroop, srcSlot, dstTroop, dstSlot, moveQty) -> integer` (`4003`, honors `IsPreOpenOrderedNoMergeTroop(dstTroop)`)
+  - `copyInventory(dstTroop, srcTroop, mode)` (`4004`)
+  - `findItemSlot(troopNo, itemId, imod [, startSlot=10]) -> integer` (`4005`)
+  - `openChest(chestTroopNo)` (`4006`)
+  - `setStatusBarText(left [, leftCol=0 [, right="" [, rightCol=0 [, center="" [, centerCol=0]]]]])` (`4007`)
+  - `setStatusBarTooltip([s1 [, s2 [, s3 [, s4]]]])` (`4012`)
+
+---
+
+## 7. Savegame Binary Format (`.sav` V1) & `.sav.locks` Sidecar
+
+### 7.1 Per-Troop `.sav` V1 Format (`use_dynamic_inventory = 1`)
 
 All integers are little-endian. Inside `mbGame::saveTroops`, `serializeV1` runs `compactAndMerge` and writes:
 
@@ -376,7 +439,7 @@ Bit 23 of `wire_flags` (`kSaveV1FlagUnitStacked = 0x00800000U`) records consumab
 - For `itp_consumable` entries saved with `stack_consumables_by_unit = 0`, bit 23 is cleared.
 - For non-consumable entries, `wire_flags` is written verbatim.
 
-### 6.2 Auto-Detecting Loader (`deserializeAuto` in `mbGame::loadTroops`)
+### 7.2 Auto-Detecting Loader (`deserializeAuto` in `mbGame::loadTroops`)
 
 The loader peeks the first `int32_t first` of each troop inventory block:
 
@@ -391,7 +454,7 @@ The loader peeks the first `int32_t first` of each troop inventory block:
 
 **One-way compatibility boundary**: Savegames written with `use_dynamic_inventory = 1` contain V1 blocks and cannot be loaded by vanilla Warband or with `use_dynamic_inventory = 0`.
 
-### 6.3 `.sav.locks` External Sidecar (`use_list_inventory = 1`)
+### 7.3 `.sav.locks` External Sidecar (`use_list_inventory = 1`)
 
 - **Path**: `<save_path>.locks`, derived directly from `mbGetSavegamePath(slotNo)` (for example `sg00.sav.locks`).
 - **Format**: UTF-8 / ASCII plain text (`< 1 MiB`):

@@ -10,7 +10,7 @@ For the previous verified baseline, see [wse2-1.1.5.8.md](./wse2-1.1.5.8.md). Fo
 
 - **Target binary**: `mb_warband_wse2_x64.exe` (PE32+ / x86-64, WSE2 `v1.1.5.9`, build `"1.174 1159 Dec 26 2026 11:51:28"`, `TimeDateStamp = 0x6b2f8052`, `SizeOfImage = 0x00859000`, `ImageBase = 0x140000000`).
 - **PDB TPI caution**: Official WSE2 PDB files contain stale incremental TPI type records carried over from earlier builds; several PDB-reported class sizes and member displacements disagree with live machine code. Every class size, field offset, calling convention, and vtable offset in this reference is verified against live executable disassembly (`operator new` allocation sizes and instruction displacements) and frozen runtime views enforced by `static_assert`s in [`src/core/game_types.hpp`](../../src/core/game_types.hpp). Fields known only from PDB records without independent machine-code verification are explicitly labeled `[PDB-observed]`.
-- **Non-duplication boundary**: Volatile build coordinates—specifically the PE header identity constants (`kExpectedTimeDateStamp`, `kExpectedSizeOfImage`, `kOrigImageBase`), every function/global RVA (`rva::*`), and all `60` hook/patch machine-code prologue expectations (`prolog::*`)—live exclusively in [`src/core/rva.hpp`](../../src/core/rva.hpp). Verify them mechanically against a target binary with:
+- **Non-duplication boundary**: Volatile build coordinates—specifically the PE header identity constants (`kExpectedTimeDateStamp`, `kExpectedSizeOfImage`, `kOrigImageBase`), every function/global RVA (`rva::*`), and all `62` hook/patch machine-code prologue expectations (`prolog::*`)—live exclusively in [`src/core/rva.hpp`](../../src/core/rva.hpp). Verify them mechanically against a target binary with:
 
   ```bash
   uv run tests/verify_prologues.py --exe <path/to/mb_warband_wse2_x64.exe>
@@ -37,7 +37,7 @@ For the previous verified baseline, see [wse2-1.1.5.8.md](./wse2-1.1.5.8.md). Fo
 - **`rglWindowManager`**: Total size grew `0xedc0 -> 0xf6c0` at tail; `m_aspectRatio` (`rva::g_widescreenAspectComp`) shifted `+0x900` (`+0xcdc8 -> +0xd6c8`, RVA `0x6cf168`). All tooltip, typing, scroll, cursor, and focus offsets (`+0x0018..+0x34b4`) are unchanged.
 - **`rglTextBoxWidget` native clipboard/caret/undo**: `1.1.5.9` adds native caret, mouse/keyboard selection, copy/cut/paste (`pasteText()` called from `frameMove` on `Ctrl+V`), and undo/redo. Plugin UI code must not manually handle `Ctrl+V` after `rglWindowManager::update()` or it double-pastes.
 - **Unchanged contracts**: All `4` mid-function stub register/stack contracts (`saveTroops_invLoop`, `loadTroops_invLoop` + `errorCall`, `updateHour_lameLoop`, `calculateSpeed_invLoop`), the `mbInvWindow_chestHorseCheck` inline patch bytes (`+3`: `0x75 0x36 -> 0xEB 0x36`), `mbTroop::getNumInventorySlots` (`90` non-hero / `30 + 6*skl` / `>=10 -> 96`), `op_delete` (5-byte jump thunk), `mbInventoryWindow::close` (12-byte tail-jump thunk), `mbInventoryWindow` layout & vtable, `RglStream` vtable, `RglInputManager`, and all 2D DX9 atlas / render-order bucket / blend mode semantics are unchanged.
-- **Opcode space**: Upstream `1.1.5.9` defines zero opcodes in `4000..4099`; no collision with plugin opcodes `4000..4010`.
+- **Opcode space**: Upstream `1.1.5.9` defines zero opcodes in `4000..4099`; no collision with plugin opcodes `4000..4013`.
 - **Internal refactors (wrapper-compatible)**:
   - `mbStatement::execute` extracted the vanilla switch into `mbStatement::executeVanilla`; entry signature, prologue, `g_scriptError`/`g_skipStatement`, and `WSELuaManager::OnOperationExecute` dispatch are unchanged.
   - `mbInventoryWindow::updateItemAction` calls `rglWindowManager::setCursorOverlayMetaMesh`.
@@ -80,7 +80,7 @@ All global coordinates reside in [`src/core/rva.hpp`](../../src/core/rva.hpp) un
 | `rva::g_equipRandSeed` | `uint32_t` | Dedicated PRNG state mutated by `mbTroop::findSuitableItem`. |
 | `rva::g_resourceManager` | `rglResourceManager` (`0x758` B) | Shader vector `m_shaders` spans begin `+0x4a0` to end `+0x4a8`. |
 | `rva::g_windowManager` | `rglWindowManager` (`0xf6c0` B) | UI hierarchy, focus, cursor, tooltip, and IME state. |
-| `rva::g_languageManager` | `mbLanguageManager` (`0x110` B) | Localized CSV string lookup singleton. |
+| `rva::g_languageManager` | `mbLanguageManager` (`0x110` B) | Localized CSV string lookup singleton (`+0x00c8` holds current language `rglString`). |
 | `rva::g_skills` | `mbSkill[42]` (stride `0xe0` / 224 B) | Inline skill descriptor array. |
 | `rva::g_invMgmtMaxSkill` | `int32_t` | Max level of `skl_inventory_management` (`g_skills + 0xb58`). |
 | `rva::g_inputManager` | `rglInputManager` (`0xca0` B) | Keyboard, mouse button, and axis polling state. |
@@ -92,6 +92,7 @@ All global coordinates reside in [`src/core/rva.hpp`](../../src/core/rva.hpp) un
 | `rva::g_stringRegisters` | `rglString[128]` | Alias of `g_basicGame + 0x2670`. |
 | `rva::g_itemModifiers` | `mbItemModifier[43]` (stride `0x98` B) | Per-modifier table: `+0x90 float priceFactor`, `+0x94 float rarity`. |
 | `rva::g_gameScreen` | `mbGameScreen` | `m_windows[7]` at `+0x38` holds `mbInventoryWindow*`. |
+| `rva::g_luaManager` | `WSELuaManager` (`lua_State*` at `+0x00`) | Dereference once for active `lua_State*`; `+0x539c` holds `bool luaStateIsReady`. `WSELuaManager::doMainScript` executes before `luaStateIsReady = 1`; `WSELuaManager::~WSELuaManager` closes the `lua_State*`. |
 | `rva::g_scriptManager` | `mbScriptManager` | `+0x00 mbScript* m_scripts` (stride `0xb0` B), `+0x08 int32_t m_numScripts`. |
 | `rva::g_graphicsContext` | `rglGraphicsContext` (`0x1300` B) | Active D3D9 device pointer (`+0x08`) and Direct3D9Ex flag (`+0x11`). |
 | `rva::g_screenWidth` | `int32_t` | Back-buffer width in pixels. |
