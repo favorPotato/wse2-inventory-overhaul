@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <string>
 
 #include "core/rva.hpp"
 #include "core/game_types.hpp"
@@ -105,13 +106,11 @@ inline void CallGameEnqueueWindow(MbGame* game, int32_t windowNo, int32_t param)
 
 inline const RglString* CallSkillGetName(int32_t skillNo) {
     if (!g_gameBase || skillNo < 0 || skillNo >= 42) return nullptr;
-    // Verified @ 0x10cfe6: g_skills (0x678ae0) is an inline array of mbSkill (stride 0xE0)
     auto* skillsBase = GamePtr<uint8_t*>(rva::g_skills);
     using Fn = const RglString*(*)(const void*);
     return GamePtr<Fn>(rva::mbSkill_getName)(skillsBase + static_cast<size_t>(skillNo) * 0xE0U);
 }
 
-// Native WSE2 LCG PRNG (s_randSeed @ 0x630d84)
 inline uint32_t NextWseRand15() {
     auto* seedPtr = GamePtr<uint32_t*>(rva::s_randSeed);
     uint32_t s = *seedPtr;
@@ -125,8 +124,8 @@ inline float NextWseRandUnit() {
 }
 
 // Path & logging utilities
-bool GetDllDirectory(wchar_t* outBuf, size_t cap);
-bool JoinPathW(const wchar_t* dir, const wchar_t* file, wchar_t* outBuf, size_t cap);
+std::wstring ToExtendedWidePathIfNeeded(std::wstring path);
+std::wstring BuildDllSiblingPath(const wchar_t* filename);
 void BeginBootstrapLog();
 void InitLog(bool enabled);
 void LogInfo(const char* fmt, ...);

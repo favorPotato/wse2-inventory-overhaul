@@ -4,6 +4,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <string>
+#include <utility>
 
 namespace wse2inv {
 
@@ -82,26 +83,77 @@ void WriteLogRaw(const char* level, const char* fmt, va_list ap) {
 
 } // namespace
 
-bool GetDllDirectory(wchar_t* outBuf, size_t cap) {
-    DWORD n = GetModuleFileNameW(g_selfModule, outBuf, static_cast<DWORD>(cap));
-    if (n == 0 || n >= cap) {
-        n = GetModuleFileNameW(nullptr, outBuf, static_cast<DWORD>(cap));
-        if (n == 0 || n >= cap) return false;
+std::wstring ToExtendedWidePathIfNeeded(std::wstring path) {
+    for (wchar_t& ch : path) {
+        if (ch == L'/') ch = L'\\';
     }
-    while (n > 0 && outBuf[n - 1] != L'\\' && outBuf[n - 1] != L'/') --n;
-    outBuf[n] = L'\0';
-    return n > 0;
+    if (path.empty() || path.compare(0, 4, L"\\\\?\\") == 0) {
+        return path;
+    }
+
+    const DWORD needed = GetFullPathNameW(path.c_str(), 0, nullptr, nullptr);
+    if (needed == 0) {
+        return path;
+    }
+    std::wstring full(static_cast<size_t>(needed), L'\0');
+    const DWORD written = GetFullPathNameW(path.c_str(), needed, full.data(), nullptr);
+    if (written == 0 || written >= needed) {
+        return path;
+    }
+    full.resize(written);
+
+    if (full.size() >= MAX_PATH - 12 &&
+        full.compare(0, 4, L"\\\\?\\") != 0) {
+        if (full.size() >= 2 && full[0] == L'\\' && full[1] == L'\\') {
+            return L"\\\\?\\UNC\\" + full.substr(2);
+        }
+        return L"\\\\?\\" + full;
+    }
+    return full;
 }
 
-bool JoinPathW(const wchar_t* dir, const wchar_t* file, wchar_t* outBuf, size_t cap) {
-    size_t dlen = 0;
-    while (dir[dlen] != L'\0') ++dlen;
-    size_t flen = 0;
-    while (file[flen] != L'\0') ++flen;
-    if (dlen + flen + 1 > cap) return false;
-    std::memcpy(outBuf, dir, dlen * sizeof(wchar_t));
-    std::memcpy(outBuf + dlen, file, (flen + 1) * sizeof(wchar_t));
-    return true;
+std::wstring BuildDllSiblingPath(const wchar_t* filename) {
+    if (!filename || filename[0] == L'\0') return {};
+
+    auto getModulePath = [](HMODULE mod) -> std::wstring {
+        constexpr size_t kMaxCap = 32768;
+        size_t cap = MAX_PATH;
+        for (;;) {
+            std::wstring buf(cap, L'\0');
+            SetLastError(ERROR_SUCCESS);
+            const DWORD n = GetModuleFileNameW(mod, buf.data(), static_cast<DWORD>(cap));
+            if (n == 0) {
+                return {};
+            }
+            if (n < cap && GetLastError() != ERROR_INSUFFICIENT_BUFFER) {
+                buf.resize(n);
+                return buf;
+            }
+            if (cap >= kMaxCap) {
+                return {};
+            }
+            cap = (cap <= kMaxCap / 2) ? (cap * 2) : kMaxCap;
+        }
+    };
+
+    std::wstring modPath;
+    if (g_selfModule != nullptr) {
+        modPath = getModulePath(g_selfModule);
+    }
+    if (modPath.empty()) {
+        modPath = getModulePath(nullptr);
+    }
+    if (modPath.empty()) {
+        return {};
+    }
+
+    const size_t slashPos = modPath.find_last_of(L"\\/");
+    if (slashPos == std::wstring::npos) {
+        return {};
+    }
+    modPath.resize(slashPos + 1);
+    modPath.append(filename);
+    return ToExtendedWidePathIfNeeded(std::move(modPath));
 }
 
 void BeginBootstrapLog() {
@@ -129,10 +181,9 @@ void InitLog(bool enabled) {
     }
 
     if (g_logFile == INVALID_HANDLE_VALUE) {
-        wchar_t dir[MAX_PATH]{};
-        wchar_t logPath[MAX_PATH]{};
-        if (GetDllDirectory(dir, MAX_PATH) && JoinPathW(dir, L"wse2_inv.log", logPath, MAX_PATH)) {
-            g_logFile = CreateFileW(logPath, GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+        const std::wstring logPath = BuildDllSiblingPath(L"wse2_inv.log");
+        if (!logPath.empty()) {
+            g_logFile = CreateFileW(logPath.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
                                     CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         }
     }

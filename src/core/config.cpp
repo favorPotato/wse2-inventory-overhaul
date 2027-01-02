@@ -275,13 +275,12 @@ void HookCoreGameInitialize(void* coreGame) {
 
 bool LoadWse2InvIniFromDisk(std::string& outText) {
     outText.clear();
-    wchar_t dir[MAX_PATH]{};
-    wchar_t iniPath[MAX_PATH]{};
-    if (!GetDllDirectory(dir, MAX_PATH) || !JoinPathW(dir, L"wse2_inv.ini", iniPath, MAX_PATH)) {
+    const std::wstring iniPath = BuildDllSiblingPath(L"wse2_inv.ini");
+    if (iniPath.empty()) {
         return false;
     }
 
-    HANDLE hFile = CreateFileW(iniPath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+    HANDLE hFile = CreateFileW(iniPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
                                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (hFile == INVALID_HANDLE_VALUE) return false;
 
