@@ -36,13 +36,13 @@ No translation unit under `src/ui/` references `MbTroop::inventory()` (`m_items[
 
 The `prolog::` namespace in [src/core/rva.hpp](../src/core/rva.hpp) verifies every hook/patch site plus the load-error exit jump target (`mbGame_loadTroops_errorCall`). Sites activate by feature gate:
 
-1. **Bootstrap, Config & Unconditional `4009` (`4` trampolines, always active on a verified WSE2 PE64)**:
-   - `WinMain`, `mbCoreGame::parseModuleIniLine`, `mbCoreGame::initialize`, `mbStatement::executeWSE` (dispatches `4009` unconditionally and passes all non-plugin opcodes through).
+1. **Bootstrap, Config & Opcode `4009` (`4` trampolines, always active on a verified WSE2 PE64)**:
+   - `WinMain`, `mbCoreGame::parseModuleIniLine`, `mbCoreGame::initialize`, and `mbStatement::executeWSE` (unconditional dispatch for `4009` `wse_inv_get_config`, passing all non-plugin opcodes through unchanged).
 2. **Independent Rule Patches (`0..2` sites)**:
    - `mbInventoryWindow::chestHorseCheck` (inline byte patch, `can_stash_horses = 1`).
-   - `mbParty::calculateSpeed_invLoop` (mid-function jump bypass when `disable_inventory_speed_penalty = 1`, or party-aware `MidCalcSpeedAccum` mid-stub when `disable_inventory_speed_penalty = 2`, skipping only the player's main party and running vanilla or dynamic scans for AI parties).
-3. **List UI, Lock Sidecar & Opcodes `4008` / `4010` (`22` additional trampolines when `use_list_inventory = 1`)**:
-   - `2` shared top-level hooks: `mbInventoryWindow::open`, `mbGame::unload` (plus unconditional `mbStatement::executeWSE` above).
+   - `mbParty::calculateSpeed_invLoop` (mid-function jump bypass when `disable_inventory_speed_penalty = 1`; party-aware mid-stub `MidCalcSpeedAccum` when `disable_inventory_speed_penalty = 2` for either storage mode, or when `disable_inventory_speed_penalty = 0` and `use_dynamic_inventory = 1`).
+3. **List UI, Lock Sidecar, Opcodes `4008`/`4010` & Close Callback (`22` additional trampolines when `use_list_inventory = 1`)**:
+   - `2` shared top-level hooks: `mbInventoryWindow::open`, `mbGame::unload` (sets `ScopedUnloadingFlag` so `IsGameUnloading()` suppresses `wse_inventory_window_closed` during unload).
    - `20` `InstallListUiHooks()` sites: `2` D3D device hooks, `2` tooltip hooks, `10` `mbInventoryWindow` lifecycle/grid/stat hooks, `mbSlots::set`, `CD3DApplication::MsgProc`, `rglWindowManager::clear`, `WSELuaManager::onSave`, `WSELuaManager::onLoadSave`, and `mbLoadSaveWindow::frameMove`.
 4. **Dynamic Storage, `.sav` V1 & VM Opcodes (`34` permanent + `1` conditional = `35` sites when `use_dynamic_inventory = 1`; `0` when `0`)**:
    Shares `mbInventoryWindow::open`, `mbGame::unload`, and `mbStatement::executeWSE` with List UI:
@@ -77,7 +77,7 @@ Each row tracks diff-cache keys (`boundKey64`, `boundLocked`, `boundSelected`, `
 - Symmetric `SessionIncomingTracker` separates newly transferred items into arrival-ordered bottom-docked rows while locked items pin to the top of the main list.
 - Active companion state lives in `ListWindowState::centerTroopNo`.
 - `iwm_equip_other` (`m_mode == 4`) normalizes to `iwm_view` (`0`) preselecting `originalOtherTroopNo` with `tempTroopNo` on the left pane, restoring original mode on close. One-shot opcode `4006` promotes `iwm_loot` (`1`) to `iwm_chest` (`3`).
-- Engine-to-mod callbacks execute via N-param `CallModScriptPreservingState` (`0..32` parameters through `mbStatementBlock::execute`).
+- Engine-to-mod callbacks execute via N-param `CallModScriptPreservingState` (`0..32` parameters through `mbStatementBlock::execute`): `wse_inventory_status_bar_refresh` receives `(center_troop_no, original_window_mode, is_battle_mode)`, and `wse_inventory_window_closed` (active when `use_list_inventory = 1`) receives `(center_troop_no, original_window_mode, committed, left_troop_no)` once after state/title cleanup and before returning to the caller screen/conversation (suppressed during game unload).
 
 ### 4.3 LIFO `TradeSessionLedger` & Depth-Gated `SlotUndoRecorder`
 
@@ -131,7 +131,7 @@ Execute these steps in order when targeting a new WSE2 PE64 binary:
 3. **Audit mid-function stub contracts** in [src/core/dyn_mid_stubs.cpp](../src/core/dyn_mid_stubs.cpp) (`saveTroops_invLoop`, `loadTroops_invLoop` including its `rglLoadError` error-exit stack restoration, `updateHour_lameLoop`, and `calculateSpeed_invLoop`) and the `chestHorseCheck` inline patch displacement against the target binary's disassembly.
 4. **Audit ABI layouts**: Compare class sizes, field offsets, and vtable indices in [src/core/game_types.hpp](../src/core/game_types.hpp) plus inline engine offsets (`config.cpp`, `atlas_dx9.cpp`, `list_text_mesh.cpp`, `list_window.cpp`, `list_actions.cpp`, `tooltip_cmp.cpp`) against the previous version baseline under [docs/abi/](./abi/), and add `docs/abi/wse2-<ver>.md` for the new binary.
 5. **Build and run host tests**: Execute `uv run scripts/build.py` and `uv run tests/run.py --sanitize --exe <new_exe>`.
-6. **Run the live in-game regression matrix**: Verify `use_dynamic_inventory = 0/1`, `stack_consumables_by_unit = 0/1` bidirectional save migration, LIFO trade with `Cancel` / `Reset` slot undo, `Alt+Tab` D3D device reset, live aspect-ratio change, all `11` locales, `can_stash_horses`, tri-state `disable_inventory_speed_penalty = 0/1/2`, and opcodes `4000..4010`.
+6. **Run the live in-game regression matrix**: Verify `use_dynamic_inventory = 0/1`, `stack_consumables_by_unit = 0/1` bidirectional save migration, LIFO trade with `Cancel` / `Reset` slot undo, `Alt+Tab` D3D device reset, live aspect-ratio change, all `11` locales, `can_stash_horses`, tri-state `disable_inventory_speed_penalty = 0/1/2`, opcodes `4000..4010`, `wse_inventory_status_bar_refresh` `param3 = is_battle_mode`, and `wse_inventory_window_closed`.
 
 ---
 

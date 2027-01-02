@@ -970,7 +970,7 @@ void ProcessCenterAndDragInput(ListWindowState& st, MbInventoryWindow* win,
     // 5. Bottom 3-Button Settlement Bar (Cancel | Reset | Done)
     if (st.cancelBtn && st.cancelBtn->checkState(kWidgetStateTriggered)) {
         RollbackAllSessionChanges(st, win);
-        CloseInventoryWindowCleanly(st, win);
+        CloseInventoryWindowCleanly(st, win, false);
         return;
     }
     if (st.resetBtn && st.resetBtn->checkState(kWidgetStateTriggered)) {
@@ -1000,7 +1000,7 @@ void ProcessCenterAndDragInput(ListWindowState& st, MbInventoryWindow* win,
             UpdateCenterPaymentAndSwitcher(st, win);
         } else {
             RollbackAllSessionChanges(st, win);
-            CloseInventoryWindowCleanly(st, win);
+            CloseInventoryWindowCleanly(st, win, false);
         }
     }
 }

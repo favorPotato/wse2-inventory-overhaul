@@ -268,7 +268,7 @@ void HookFrameMove(MbInventoryWindow* win, float dt) {
             }
         }
         win->totalCost() = 0;
-        CloseInventoryWindowCleanly(st, win);
+        CloseInventoryWindowCleanly(st, win, true);
         return;
     } else if (win->notEnoughMoneyResult() == 1) {
         win->notEnoughMoneyResult() = -1;
@@ -276,7 +276,7 @@ void HookFrameMove(MbInventoryWindow* win, float dt) {
     if (win->dumpQuestionResult() == 0) {
         win->dumpQuestionResult() = -1;
         win->totalCost() = 0;
-        CloseInventoryWindowCleanly(st, win);
+        CloseInventoryWindowCleanly(st, win, true);
         return;
     } else if (win->dumpQuestionResult() == 1) {
         win->dumpQuestionResult() = -1;
@@ -353,7 +353,15 @@ LRESULT HookD3DAppMsgProc(void* d3dApp, HWND hWnd, UINT uMsg, WPARAM wParam, LPA
 }
 
 void HookWindowManagerClear(RglWindowManager* wm) {
+    bool wasOpen = false;
+    int32_t centerTroopNo = -1;
+    int32_t originalMode = 0;
+    int32_t leftTroopNo = -1;
     if (g_ui && (g_ui->windowOpen || g_ui->uiBuilt)) {
+        wasOpen       = g_ui->windowOpen;
+        centerTroopNo = g_ui->centerTroopNo;
+        originalMode  = g_ui->originalMode;
+        leftTroopNo   = g_ui->leftPane.troopNo;
         g_ui->windowOpen = false;
         g_ui->clearWidgetsOnly();
         g_ui->clearSessionBuffers();
@@ -363,6 +371,9 @@ void HookWindowManagerClear(RglWindowManager* wm) {
     }
     if (g_origWmClear) {
         g_origWmClear(wm);
+    }
+    if (wasOpen && g_ui && !IsGameUnloading()) {
+        NotifyModWindowClosed(*g_ui, centerTroopNo, originalMode, false, leftTroopNo);
     }
 }
 
@@ -534,8 +545,9 @@ void OnListGameUnloaded() {
         g_ui->clearWidgetsOnly();
         g_ui->clearSessionBuffers();
         g_ui->lockSet.clear();
-        g_ui->scriptCanSwitch = -2;
-        g_ui->scriptStatusBar = -2;
+        g_ui->scriptCanSwitch    = -2;
+        g_ui->scriptStatusBar    = -2;
+        g_ui->scriptWindowClosed = -2;
     }
 }
 

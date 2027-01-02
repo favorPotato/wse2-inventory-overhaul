@@ -525,8 +525,9 @@ struct ListWindowState {
     RglWidget*             dragEquipHiFrames[9]{};
 
     // Mod script caches (-2 = uncached, -1 = missing, >=0 = valid)
-    int32_t                scriptCanSwitch  = -2;
-    int32_t                scriptStatusBar  = -2;
+    int32_t                scriptCanSwitch     = -2;
+    int32_t                scriptStatusBar     = -2;
+    int32_t                scriptWindowClosed  = -2;
 
     void clearWidgetsOnly();
     void clearSessionBuffers();
@@ -707,6 +708,11 @@ bool    CanPlayerAffordTrade(const ListWindowState& st, MbInventoryWindow* win);
 int32_t CountDiscardPaneItems(const ListWindowState& st);
 
 void NotifyModStatusBarRefresh(ListWindowState& st, int32_t mode);
+void NotifyModWindowClosed(ListWindowState& st,
+                           int32_t centerTroopNo,
+                           int32_t originalMode,
+                           bool committed,
+                           int32_t leftTroopNo);
 void RebuildCompanionList(ListWindowState& st);
 void CaptureSessionSnapshots(ListWindowState& st);
 void RollbackAllSessionChanges(ListWindowState& st, MbInventoryWindow* win);
@@ -729,7 +735,7 @@ void OpenStackedBatchDrawer(ListWindowState& st, MbInventoryWindow* win,
 
 void HideDragVisuals(ListWindowState& st);
 void CancelCustomDrag(ListWindowState& st);
-void CloseInventoryWindowCleanly(ListWindowState& st, MbInventoryWindow* win);
+void CloseInventoryWindowCleanly(ListWindowState& st, MbInventoryWindow* win, bool committed);
 void CommitAndClose(ListWindowState& st, MbInventoryWindow* win);
 void SwitchCenterTroop(ListWindowState& st, MbInventoryWindow* win, int32_t newTroopNo);
 void AutoScrollDropdownToCurrent(ListWindowState& st);

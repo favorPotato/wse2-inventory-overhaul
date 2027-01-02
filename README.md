@@ -62,7 +62,7 @@ For exact mod contracts, VM opcodes, and callbacks, see [docs/modding-api.md](do
 | Key | Default | Effect |
 | --- | --- | --- |
 | `enable_log` | `0` | Writes `<game_dir>/wse2_inv.log` when `1`; creates no log file when `0`. |
-| `use_list_inventory` | `0` | Enables the 3-column list inventory UI and VM opcodes `4008` / `4010`. |
+| `use_list_inventory` | `0` | Enables the 3-column list inventory UI, opcodes `4008` / `4010`, and `wse_inventory_window_closed`. |
 | `use_dynamic_inventory` | `0` | Enables dynamic stacked inventory storage, variable-length `.sav` format, and VM opcodes `4000..4007`. |
 | `stack_consumables_by_unit` | `0` | Stacks consumable items by individual unit (requires `use_dynamic_inventory = 1`). |
 | `can_stash_horses` | `0` | Allows stashing and retrieving horses in chest containers. |

@@ -72,6 +72,10 @@ bool CallModScriptPreservingState(int32_t scriptNo,
                                   int32_t numParams,
                                   int64_t* outReg0 = nullptr);
 
+// Returns true while mbGame::unload is executing (so UI close hooks can suppress
+// gameplay callbacks during full game/save teardown).
+bool IsGameUnloading();
+
 // Helper: take 1 item from a dynamic inventory slot (decrements quantity; clears in-place at 0).
 bool TakeOneFromDynSlot(int32_t troopNo, int32_t invIdx, MbItem& outItem);
 
@@ -79,9 +83,10 @@ bool TakeOneFromDynSlot(int32_t troopNo, int32_t invIdx, MbItem& outItem);
 // Feature Hook Installation (strictly gated by g_config!)
 // ---------------------------------------------------------------------------
 
-// Installs independent rule hooks (can_stash_horses, disable_inventory_speed_penalty),
-// list UI hooks (including thin executeWSE 4008 dispatch when use_list_inventory == 1),
-// and ONLY installs the 34 dynamic inventory + .sav + VM opcode hooks when
+// Installs unconditional executeWSE dispatch (4009 always active; 4008/4010 gated
+// on use_list_inventory; 4000..4007 gated on use_dynamic_inventory), independent
+// rule hooks (can_stash_horses, disable_inventory_speed_penalty), list UI hooks,
+// and ONLY installs the dynamic inventory + .sav + vanilla VM hooks when
 // g_config.use_dynamic_inventory == true.
 void InstallConfiguredFeatureHooks();
 

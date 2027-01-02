@@ -12,7 +12,7 @@ All built-in feature switches default to `0`. Boolean keys accept `0`/`1` or `fa
 
 ### 1.1 Keys
 
-- `use_list_inventory` (default `0`): Replaces the native 96-slot icon grid with the searchable, sortable, filterable list inventory UI, companion switcher, comparison tooltips, item locking (`.sav.locks`), and opcodes `4008` and `4010`.
+- `use_list_inventory` (default `0`): Replaces the native 96-slot icon grid with the searchable, sortable, filterable list inventory UI, companion switcher, comparison tooltips, item locking (`.sav.locks`), opcodes `4008` and `4010`, and the `wse_inventory_window_closed` callback.
 - `use_dynamic_inventory` (default `0`): Replaces the native fixed `m_items[96]` troop inventory array with dynamic stack-compressed storage (`TroopDynInv`), installs dynamic VM opcode hooks (`24` vanilla overrides + `4000..4007`), and switches `.sav` troop serialization to the V1 variable-length format.
 - `stack_consumables_by_unit` (default `0`): Splits and stores `itp_consumable` (`0x02000000`) items as single consumable units (`1` unit per quantity) instead of whole bags/packs. Requires `use_dynamic_inventory = 1`.
 - `can_stash_horses` (default `0`): Allows storing `itp_type_horse` (`0x01`) items in `iwm_chest` (`m_mode == 3`) containers via transfer or unequip.
@@ -59,7 +59,7 @@ enable_log = 0
 - **Opcode `4009` (`wse_inv_get_config`) is always available.** `InstallWseOpcodeDispatchHook()` is installed unconditionally and passes all non-plugin opcodes straight through to the original `mbStatement::executeWSE`.
 - **`use_dynamic_inventory = 1` forces `use_list_inventory = 1`**. The native fixed-grid UI cannot display arbitrary-length inventories or stacked quantities.
 - **`use_dynamic_inventory = 0` forces `stack_consumables_by_unit = 0`** and installs **zero** dynamic storage, `.sav` V1, or opcode `4000..4007` hooks. Troop storage and `.sav` serialization remain 100% vanilla `m_items[96]`.
-- When **`use_list_inventory = 1` and `use_dynamic_inventory = 0`**, only the list UI hooks, `.sav.locks` sidecar hooks, and opcodes `4008` / `4010` are active (alongside unconditional `4009`).
+- When **`use_list_inventory = 1` and `use_dynamic_inventory = 0`**, only the list UI hooks, `.sav.locks` sidecar hooks, `wse_inventory_window_closed`, and opcodes `4008` / `4010` are active (alongside unconditional `4009`).
 
 ### 1.5 Independent Switch Semantics
 
@@ -283,8 +283,50 @@ Position registers (`pos0..posN`), object slots, and script globals are **not** 
 
 - **Active when**: `use_dynamic_inventory = 1`.
 - **Call site**: Fired at the start of every `RefreshAllListUi` pass (window open, item transfers, equip/unequip, companion switch, and `Reset` / rollback).
-- **Arguments**: `param1 = active_center_troop_no`, `param2 = original_window_mode`.
+- **Arguments**:
+  - `param1 = active_center_troop_no`
+  - `param2 = original_window_mode` (`0` = view, `1` = loot, `2` = trade, `3` = chest, `4` = equip_other)
+  - `param3 = is_battle_mode` (`1` when opened in battle/synchronized mission inventory mode, `0` otherwise)
 - **Return value**: Ignored. Intended to update the footer via opcode `4007` (`set_inventory_status_bar_text`).
+
+### 5.4 `wse_inventory_window_closed`
+
+- **Active when**: `use_list_inventory = 1`.
+- **Return value**: Ignored.
+- **Arguments**:
+  - `param1 = center_troop_no`
+  - `param2 = original_window_mode` (`0` = view, `1` = loot, `2` = trade, `3` = chest, `4` = equip_other)
+  - `param3 = committed` (`1` = `Done` / confirmed insufficient-gold or discard commit; `0` = `Cancel` / `Esc` / non-unload forced window clear)
+  - `param4 = left_troop_no` (merchant, chest, or loot troop ID; `tempTroopNo` for view and `equip_other` modes)
+- **Exit paths**:
+  - `Done` button settlement (`committed = 1`).
+  - Merchant insufficient-gold confirmation accepted (`committed = 1`).
+  - Discard confirmation accepted (`committed = 1`).
+  - `Cancel` button or `Esc` on the main view after rollback (`committed = 0`).
+  - Non-unload forced `rglWindowManager::clear` while the window was open (`committed = 0`).
+- **Timing & safety**:
+  - UI state (`windowOpen = false`, widgets/session buffers, and left-title override `4008`) is cleared **before** the callback runs so any re-entrant call observes a closed window.
+  - On normal exits, the callback runs **after** gold settlement or rollback and **before** returning to the caller screen/conversation (`mbMeetingRedirector::return` / `mbGameScreen::changeWindow`), so returning menus and dialogs immediately see updated gold and items.
+  - Fired at most once per window open. Never fires during game unload (`mbGame::unload`).
+
+Example Module System script skeleton:
+
+```python
+("wse_inventory_window_closed",
+ [
+     (store_script_param, ":center_troop", 1),
+     (store_script_param, ":orig_mode", 2),
+     (store_script_param, ":committed", 3),
+     (store_script_param, ":left_troop", 4),
+     (wse_inv_get_config, ":dyn_enabled", "@use_dynamic_inventory", 0),
+     (try_begin),
+         (eq, ":dyn_enabled", 1),
+         (eq, ":orig_mode", 2), # trade
+         (eq, ":committed", 1),
+         # Finalize trade state for :left_troop before returning to menu/dialog
+     (try_end),
+ ]),
+```
 
 ---
 

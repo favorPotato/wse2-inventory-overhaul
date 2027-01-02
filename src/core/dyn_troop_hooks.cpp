@@ -71,6 +71,15 @@ InvWindowOpenFn       g_origInvWindowOpen       = nullptr;
 GameRefillTroopsFn    g_origGameRefillTroops    = nullptr;
 TroopRefillItemsFn    g_origTroopRefillItems    = nullptr;
 TroopDischargeItemsFn g_origTroopDischargeItems = nullptr;
+bool                  g_isUnloading             = false;
+
+struct ScopedUnloadingFlag {
+    bool prev;
+    ScopedUnloadingFlag() : prev(g_isUnloading) { g_isUnloading = true; }
+    ~ScopedUnloadingFlag() { g_isUnloading = prev; }
+    ScopedUnloadingFlag(const ScopedUnloadingFlag&) = delete;
+    ScopedUnloadingFlag& operator=(const ScopedUnloadingFlag&) = delete;
+};
 
 // ===========================================================================
 // 1. Save / Load & Troop Template Initialization
@@ -88,6 +97,7 @@ void HookReadTroops(MbGame* game) {
 }
 
 void HookUnloadGame(MbGame* game) {
+    ScopedUnloadingFlag unloadingGuard;
     dyn_internal::ResetTransientSessionState();
     if (g_config.use_dynamic_inventory) {
         ClearAllTroopInventories();
@@ -917,6 +927,10 @@ void HookGameRefillTroops(MbGame* game) {
 }
 
 } // namespace
+
+bool IsGameUnloading() {
+    return g_isUnloading;
+}
 
 namespace dyn_internal {
 

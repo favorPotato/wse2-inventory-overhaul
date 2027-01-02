@@ -191,7 +191,32 @@ void NotifyModStatusBarRefresh(ListWindowState& st, int32_t mode) {
         st.scriptStatusBar = FindModScriptByName("wse_inventory_status_bar_refresh");
     }
     if (st.scriptStatusBar >= 0) {
-        CallModScriptPreservingState(st.scriptStatusBar, st.centerTroopNo, mode, nullptr);
+        const int64_t params[3] = {
+            static_cast<int64_t>(st.centerTroopNo),
+            static_cast<int64_t>(mode),
+            st.isBattleMode ? 1LL : 0LL,
+        };
+        CallModScriptPreservingState(st.scriptStatusBar, params, 3, nullptr);
+    }
+}
+
+void NotifyModWindowClosed(ListWindowState& st,
+                           int32_t centerTroopNo,
+                           int32_t originalMode,
+                           bool committed,
+                           int32_t leftTroopNo) {
+    if (!g_config.use_list_inventory || IsGameUnloading()) return;
+    if (st.scriptWindowClosed == -2) {
+        st.scriptWindowClosed = FindModScriptByName("wse_inventory_window_closed");
+    }
+    if (st.scriptWindowClosed >= 0) {
+        const int64_t params[4] = {
+            static_cast<int64_t>(centerTroopNo),
+            static_cast<int64_t>(originalMode),
+            committed ? 1LL : 0LL,
+            static_cast<int64_t>(leftTroopNo),
+        };
+        CallModScriptPreservingState(st.scriptWindowClosed, params, 4, nullptr);
     }
 }
 
@@ -663,8 +688,11 @@ void CancelCustomDrag(ListWindowState& st) {
     HideDragVisuals(st);
 }
 
-void CloseInventoryWindowCleanly(ListWindowState& st, MbInventoryWindow* win) {
+void CloseInventoryWindowCleanly(ListWindowState& st, MbInventoryWindow* win, bool committed) {
     if (!win) return;
+    const int32_t centerTroopNo = st.centerTroopNo;
+    const int32_t originalMode  = st.originalMode;
+    const int32_t leftTroopNo   = st.leftPane.troopNo;
     auto blurIfFocused = [](RglTextBoxWidget* box) {
         if (box && box->focused()) {
             box->loseFocus();
@@ -687,6 +715,9 @@ void CloseInventoryWindowCleanly(ListWindowState& st, MbInventoryWindow* win) {
     st.windowOpen = false;
     st.clearWidgetsOnly();
     st.clearSessionBuffers();
+    if (!IsGameUnloading()) {
+        NotifyModWindowClosed(st, centerTroopNo, originalMode, committed, leftTroopNo);
+    }
     if (srcWin == 100) {
         using RetConvFn = void(*)();
         GamePtr<RetConvFn>(rva::mbMeetingRedirector_return)();
@@ -742,7 +773,7 @@ void CommitAndClose(ListWindowState& st, MbInventoryWindow* win) {
     }
 
     win->totalCost() = 0;
-    CloseInventoryWindowCleanly(st, win);
+    CloseInventoryWindowCleanly(st, win, true);
 }
 
 void SwitchCenterTroop(ListWindowState& st, MbInventoryWindow* win, int32_t newTroopNo) {
