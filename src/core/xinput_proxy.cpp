@@ -51,7 +51,6 @@ FARPROC GetRealProc(int idx) {
 
 using WinMainFn = int(WINAPI*)(HINSTANCE, HINSTANCE, LPSTR, int);
 WinMainFn g_origWinMain = nullptr;
-bool      g_bootHooked  = false;
 
 void OnModuleConfigFinalized() {
     wse2inv::InstallConfiguredFeatureHooks();
@@ -181,7 +180,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpReserved) {
 
         // LoaderLock-safe: only inspect PE header and patch WinMain (supporting E9 chaining with wse2_opt!)
         if (wse2inv::VerifyTargetExecutable()) {
-            g_bootHooked = wse2inv::InstallHookT(
+            wse2inv::InstallHookT(
                 "WinMain",
                 wse2inv::rva::WinMain,
                 wse2inv::prolog::WinMain,
@@ -193,7 +192,6 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpReserved) {
         if (lpReserved == nullptr) {
             wse2inv::CloseLog();
         }
-        (void)g_bootHooked;
     }
     return TRUE;
 }

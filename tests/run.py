@@ -34,6 +34,7 @@ TEST_SUITES: list[tuple[str, list[str]]] = [
             "src/core/config.cpp",
             "src/core/csv_table.cpp",
             "src/core/inv_core_logic.cpp",
+            "src/core/inv_vm_logic.cpp",
         ],
     ),
     (

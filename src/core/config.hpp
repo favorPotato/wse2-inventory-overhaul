@@ -87,7 +87,7 @@ bool LoadWse2InvIniFromDisk(std::string& outText);
 void FinalizeRuntimeConfig(const char* currentModuleName);
 
 // Installs parseModuleIniLine and mbCoreGame::initialize hooks to capture module.ini
-// keys before 0x08e70b and invoke onConfigFinalized right after module.ini finishes.
+// keys before native boolean-only option handling and invoke onConfigFinalized right after module.ini finishes.
 using ConfigFinalizedCallback = void(*)();
 bool InstallConfigLifecycleHooks(ConfigFinalizedCallback onFinalized);
 #endif

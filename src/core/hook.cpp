@@ -57,26 +57,23 @@ bool IsExecutableAddress(uintptr_t addr) {
            prot == PAGE_EXECUTE_WRITECOPY;
 }
 
+uint8_t* AllocateSlab() {
+    uint8_t* slab = AllocNearSlab(g_gameBase);
+    if (!slab) {
+        slab = static_cast<uint8_t*>(VirtualAlloc(nullptr, kSlabSize,
+                                                  MEM_COMMIT | MEM_RESERVE,
+                                                  PAGE_EXECUTE_READWRITE));
+    }
+    return slab;
+}
+
 } // namespace
 
 uint8_t* AllocExecBytes(size_t bytes) {
+    if (bytes == 0 || bytes > kSlabSize) return nullptr;
     bytes = (bytes + 15) & ~size_t(15);
-    if (!g_slab) {
-        g_slab = AllocNearSlab(g_gameBase);
-        if (!g_slab) {
-            g_slab = static_cast<uint8_t*>(VirtualAlloc(nullptr, kSlabSize,
-                                                        MEM_COMMIT | MEM_RESERVE,
-                                                        PAGE_EXECUTE_READWRITE));
-        }
-    }
     if (!g_slab || g_slabUsed + bytes > kSlabSize) {
-        // Allocate an extra slab if the first 64 KB is exhausted
-        uint8_t* nextSlab = AllocNearSlab(g_gameBase);
-        if (!nextSlab) {
-            nextSlab = static_cast<uint8_t*>(VirtualAlloc(nullptr, kSlabSize,
-                                                          MEM_COMMIT | MEM_RESERVE,
-                                                          PAGE_EXECUTE_READWRITE));
-        }
+        uint8_t* nextSlab = AllocateSlab();
         if (!nextSlab) return nullptr;
         g_slab = nextSlab;
         g_slabUsed = 0;
@@ -154,6 +151,11 @@ bool InstallHook(const char* name,
             // Verify any remaining expectedPrologue bytes beyond the prior hook's NOP-padded boundary
             if (expectedPrologue && expectedLen > 5) {
                 const size_t boundary5 = ComputeX64BoundaryLen(expectedPrologue, expectedLen, 5);
+                if (boundary5 == 0) {
+                    LogWarn("Failed to decode prologue boundary for chained E9 hook %s at RVA 0x%llx; skipping",
+                            name, static_cast<unsigned long long>(rva));
+                    return false;
+                }
                 if (boundary5 < expectedLen) {
                     if (std::memcmp(target + boundary5, expectedPrologue + boundary5, expectedLen - boundary5) != 0) {
                         LogWarn("Chained E9 tail mismatch for %s at RVA 0x%llx; skipping",
@@ -166,6 +168,12 @@ bool InstallHook(const char* name,
             uint8_t* relay = AllocExecBytes(16);
             if (!relay) {
                 LogWarn("Failed to allocate relay for chained E9 hook %s", name);
+                return false;
+            }
+            const int64_t diff = static_cast<int64_t>(reinterpret_cast<uintptr_t>(relay)) -
+                                 static_cast<int64_t>(reinterpret_cast<uintptr_t>(target) + 5);
+            if (!FitsRel32(diff)) {
+                LogWarn("Relay out of rel32 range for chained E9 hook %s", name);
                 return false;
             }
             WriteAbsJump14(relay, reinterpret_cast<uintptr_t>(detour));
@@ -181,7 +189,6 @@ bool InstallHook(const char* name,
             VirtualProtect(target, 5, oldProt, &dummy);
             FlushInstructionCache(GetCurrentProcess(), target, 5);
             if (!ok) {
-                LogWarn("Relay out of rel32 range for chained E9 hook %s", name);
                 return false;
             }
 

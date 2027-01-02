@@ -10,7 +10,6 @@
 #include "ui/list_window.hpp"
 
 #include <algorithm>
-#include <cmath>
 
 namespace wse2inv {
 
@@ -45,7 +44,7 @@ const char* ResolveStringOperand(int32_t strId, int32_t opType) {
 }
 
 // ===========================================================================
-// Pre-Dispatch for Vanilla Inventory Opcodes in mbStatement::execute (0x1cc850)
+// Pre-Dispatch for Vanilla Inventory Opcodes in mbStatement::execute
 // ===========================================================================
 
 bool IsInterceptedVanillaInvOpcode(uint32_t rawOpcode) {
@@ -91,7 +90,7 @@ bool HookStatementExecute(MbStatement* stmt, int64_t* localVars, int32_t context
     const bool isThisOrNext = (rawOp & 0x40000000U) != 0;
     const bool isNeg        = (rawOp & 0x80000000U) != 0;
 
-    // Respect g_skipStatement (this_or_next short-circuiting) just like 0x1cc8fc
+    // Respect g_skipStatement (this_or_next short-circuiting)
     auto* scriptErr = GamePtr<uint8_t*>(rva::g_scriptError);
     auto* skipStmt  = GamePtr<int32_t*>(rva::g_skipStatement);
     *scriptErr = 0;
@@ -186,19 +185,8 @@ bool HookStatementExecute(MbStatement* stmt, int64_t* localVars, int32_t context
             const int32_t imod    = (stmt->m_numOperands >= 3) ? i32(2) : 0;
             if (troopNo == game->playerTroopNo()) {
                 dyn_internal::AddItemToPlayerDynamic(game, itemId, imod);
-            } else if (TroopDynInv* dyn = GetTroopDynInv(troopNo); dyn && GetItemKindSafe(itemId) != nullptr) {
-                MbItem it{itemId, 0};
-                CallItemInitializeFlags(&it);
-                if (imod > 0 && imod < kImodMaxCount) CallItemSetModifier(&it, imod);
-                const ItemMeta meta = QueryEngineItemMeta(it.m_itemKindNo, it.m_itemFlags);
-                const int32_t qty = (meta.isConsumable() && g_config.stack_consumables_by_unit && meta.maxAmmo > 0)
-                                        ? meta.maxAmmo : 1;
-                if (IsPreOpenOrderedNoMergeTroop(troopNo)) {
-                    InsertOrderedDynInv(*dyn, it.m_itemKindNo, it.m_itemFlags, qty, -1,
-                                        QueryEngineItemMeta, g_config.stack_consumables_by_unit);
-                } else {
-                    dyn->addItems(it.m_itemKindNo, it.m_itemFlags, qty, QueryEngineItemMeta, g_config.stack_consumables_by_unit);
-                }
+            } else {
+                dyn_internal::AddNewItemsToTroopDynamic(troopNo, itemId, 1, imod);
             }
             return true;
         }
@@ -488,7 +476,7 @@ bool HookStatementExecute(MbStatement* stmt, int64_t* localVars, int32_t context
 }
 
 // ===========================================================================
-// New WSE2 Opcodes 4000..4011 in mbStatement::executeWSE
+// New WSE2 Opcodes 4000..4013 in mbStatement::executeWSE
 // Signature: bool executeWSE(mbStatement* this, int64_t* localVars, int64_t* operandValues,
 //                            int32_t* operandIntValues, int32_t* operandTypes, int32_t contextFlags)
 // ===========================================================================
@@ -599,11 +587,9 @@ bool HookStatementExecuteWse(MbStatement* stmt,
         case kOpTroopInvSlotGetQuantity: { // 4000: (<dst>, <troop_id>, <slot_no>)
             const int32_t troopNo = i32(1);
             const int32_t slotNo  = i32(2);
-            MbTroop* t = game->getTroopSafe(troopNo);
-            TroopDynInv* dyn = GetTroopDynInv(troopNo);
             int32_t qty = 0;
-            if (t && dyn) {
-                qty = op4000::SlotGetQuantity(t->equipment(), *dyn, slotNo);
+            if (const auto st = ResolveTroopStorage(game, troopNo)) {
+                qty = op4000::SlotGetQuantity(st.troop->equipment(), *st.dyn, slotNo);
             }
             ReturnOp(stmt, localVars, qty);
             return true;
@@ -613,10 +599,8 @@ bool HookStatementExecuteWse(MbStatement* stmt,
             const int32_t troopNo = i32(0);
             const int32_t slotNo  = i32(1);
             const int32_t qty     = i32(2);
-            MbTroop* t = game->getTroopSafe(troopNo);
-            TroopDynInv* dyn = GetTroopDynInv(troopNo);
-            if (t && dyn) {
-                op4000::SlotSetQuantity(t->equipment(), *dyn, slotNo, qty);
+            if (const auto st = ResolveTroopStorage(game, troopNo)) {
+                op4000::SlotSetQuantity(st.troop->equipment(), *st.dyn, slotNo, qty);
             }
             return true;
         }
@@ -625,11 +609,9 @@ bool HookStatementExecuteWse(MbStatement* stmt,
             const int32_t troopNo = i32(0);
             const int32_t slotNo  = i32(1);
             const int32_t delta   = i32(2);
-            MbTroop* t = game->getTroopSafe(troopNo);
-            TroopDynInv* dyn = GetTroopDynInv(troopNo);
             int32_t result = 0;
-            if (t && dyn) {
-                result = op4000::SlotAddQuantity(t->equipment(), *dyn, slotNo, delta);
+            if (const auto st = ResolveTroopStorage(game, troopNo)) {
+                result = op4000::SlotAddQuantity(st.troop->equipment(), *st.dyn, slotNo, delta);
             }
             GamePtr<int64_t*>(rva::g_registers)[0] = result;
             return true;
@@ -642,16 +624,14 @@ bool HookStatementExecuteWse(MbStatement* stmt,
             const int32_t dstSlot = i32(3);
             const int32_t moveQty = i32(4);
 
-            MbTroop* srcT = game->getTroopSafe(srcNo);
-            MbTroop* dstT = game->getTroopSafe(dstNo);
-            TroopDynInv* srcDyn = GetTroopDynInv(srcNo);
-            TroopDynInv* dstDyn = GetTroopDynInv(dstNo);
+            const auto src = ResolveTroopStorage(game, srcNo);
+            const auto dst = ResolveTroopStorage(game, dstNo);
 
             int32_t landedSlot = -1;
-            if (srcT && dstT && srcDyn && dstDyn) {
+            if (src && dst) {
                 landedSlot = op4000::MoveSlotItem(
-                    srcT->equipment(), *srcDyn, srcSlot,
-                    dstT->equipment(), *dstDyn, dstSlot,
+                    src.troop->equipment(), *src.dyn, srcSlot,
+                    dst.troop->equipment(), *dst.dyn, dstSlot,
                     moveQty, srcNo == dstNo,
                     QueryEngineItemMeta, g_config.stack_consumables_by_unit,
                     IsPreOpenOrderedNoMergeTroop(dstNo));
@@ -664,13 +644,11 @@ bool HookStatementExecuteWse(MbStatement* stmt,
             const int32_t dstNo = i32(0);
             const int32_t srcNo = i32(1);
             const int32_t mode  = i32(2);
-            MbTroop* dstT = game->getTroopSafe(dstNo);
-            MbTroop* srcT = game->getTroopSafe(srcNo);
-            TroopDynInv* dstDyn = GetTroopDynInv(dstNo);
-            TroopDynInv* srcDyn = GetTroopDynInv(srcNo);
-            if (dstT && srcT && dstDyn && srcDyn) {
-                op4000::CopyInventory(dstT->equipment(), *dstDyn,
-                                      srcT->equipment(), *srcDyn,
+            const auto dst = ResolveTroopStorage(game, dstNo);
+            const auto src = ResolveTroopStorage(game, srcNo);
+            if (dst && src) {
+                op4000::CopyInventory(dst.troop->equipment(), *dst.dyn,
+                                      src.troop->equipment(), *src.dyn,
                                       mode, QueryEngineItemMeta, g_config.stack_consumables_by_unit);
             }
             return true;

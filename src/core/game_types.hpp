@@ -612,7 +612,6 @@ constexpr uint32_t kKeyE           = 0x12;
 constexpr uint32_t kKeyReturn      = 0x1C;
 constexpr uint32_t kKeyLCtrl       = 0x1D;
 constexpr uint32_t kKeyLShift      = 0x2A;
-constexpr uint32_t kKeyV           = 0x2F;
 constexpr uint32_t kKeyRShift      = 0x36;
 constexpr uint32_t kKeyLAlt        = 0x38;
 constexpr uint32_t kKeyNumpadEnter = 0x9C;
@@ -668,7 +667,6 @@ struct MbInventoryWindow {
     RglWidget*&            charButtonWidget(int idx) { return field<RglWidget*>(0x0e70 + idx * 8); }
     RglWidget*&            charShadowWidget(int idx) { return field<RglWidget*>(0x0e80 + idx * 8); }
     int32_t&               totalCost() { return field<int32_t>(0x0e90); }
-    RglSimpleButtonWidget*& leaveButtonWidget() { return field<RglSimpleButtonWidget*>(0x0e98); }
     RglSimpleButtonWidget*& leaveButton() { return field<RglSimpleButtonWidget*>(0x0e98); }
     int32_t&               draggingItem() { return field<int32_t>(0x0ea0); }
     MbItem&                draggedItem() { return field<MbItem>(0x0ea4); }
@@ -685,7 +683,6 @@ struct MbInventoryWindow {
 // Exact 0xb0-byte mbScript entry inside mbScriptManager
 struct MbScript {
     static constexpr size_t kStride = 0xb0;
-    static constexpr size_t kStatementBlockOffset = 0x50;
     RglString m_id;                    // +0x00..+0x47
     uint8_t   m_pad48[0x08];           // +0x48..+0x4f (float m_interval + padding)
     uint8_t   m_statementBlock[0x60];  // +0x50..+0xaf (mbStatementBlock)

@@ -115,14 +115,7 @@ extern "C" void MidCalcSpeedAccum(const MbTroop* troop,
             if (!k) continue;
             const uint8_t t = k->itemType();
             if (t == kItemTypeGoods) {
-                float unitW = k->weight();
-                if (g_config.stack_consumables_by_unit && (k->properties() & kItpConsumable) != 0ULL) {
-                    MbItem tmp = e.toMbItem();
-                    const int32_t maxA = CallItemGetMaxAmmo(&tmp);
-                    if (maxA > 0) {
-                        unitW /= static_cast<float>(maxA);
-                    }
-                }
+                const float unitW = CalcEngineEntryUnitWeight(k, e, g_config.stack_consumables_by_unit);
                 *ioCargoWeight += unitW * static_cast<float>(e.quantity);
             } else if (t == kItemTypeHorse) {
                 *ioSpareHorses += e.quantity;
@@ -189,7 +182,7 @@ uintptr_t BuildSaveLoadStub(void(*fn)(MbTroop*, RglStream*), uintptr_t resumeRva
 }
 
 // Mid-hook stub for mbGame::loadTroops that aborts cleanly via mbGame::loadTroops's own
-// .pdata-covered `call rglLoadError` site (0x0cd8e1) when MidLoadTroopInventory returns false.
+// .pdata-covered `call rglLoadError` site when MidLoadTroopInventory returns false.
 uintptr_t BuildLoadTroopsStub(bool(*fn)(MbTroop*, RglStream*),
                               uintptr_t resumeRva,
                               uintptr_t errorCallRva) {
@@ -230,8 +223,8 @@ uintptr_t BuildLoadTroopsStub(bool(*fn)(MbTroop*, RglStream*),
             p += 5;
         }
 
-        // Abort path: restore loop-saved registers (matching 0x1400cdbbf..0x1400cdbce),
-        // load rcx = kUnknownMagicLoadErrorMsg, and jump to 0x1400cd8e1 (`call rglLoadError`).
+        // Abort path: restore loop-saved registers, load rcx = kUnknownMagicLoadErrorMsg,
+        // and jump to the function's .pdata-covered `call rglLoadError` site.
         stub[jzDispIdx] = static_cast<uint8_t>(p - (jzDispIdx + 1));
         // mov r14, [rsp+0x28]
         stub[p++] = 0x4C; stub[p++] = 0x8B; stub[p++] = 0x74; stub[p++] = 0x24; stub[p++] = 0x28;
@@ -342,7 +335,7 @@ uintptr_t BuildCalcSpeedStub(void(*fn)(const MbTroop*, float*, int32_t*, const M
 
 namespace dyn_internal {
 
-void InstallCalcSpeedMidHook(HookInstallStats& stats) {
+bool InstallCalcSpeedMidHook(HookInstallStats& stats) {
     const uintptr_t stub = BuildCalcSpeedStub(&MidCalcSpeedAccum, rva::mbParty_calculateSpeed_invResume);
     const bool ok = (stub != 0) &&
                     InstallMidPatchJump("mbParty::calculateSpeed(invLoop)",
@@ -352,6 +345,7 @@ void InstallCalcSpeedMidHook(HookInstallStats& stats) {
                                         19,
                                         stub);
     stats.track("mbParty::calculateSpeed(invLoop)", ok);
+    return ok;
 }
 
 void InstallSaveLoadMidHooks(HookInstallStats& stats) {

@@ -192,8 +192,9 @@ When `use_dynamic_inventory = 1`, [src/core/vm_opcodes.cpp](../src/core/vm_opcod
 
 4. **`4003` — `troop_move_slot_item` `(src_troop_id, src_slot_no, dst_troop_id, dst_slot_no, move_qty)` -> `reg0`**
    Writes the landed destination script slot index to `reg0`, or `-1` on failure.
+   - An empty, negative, or out-of-bounds (`>= 10 + 1,048,576`) `src_slot_no` always returns `-1`, including when `src_troop_id == dst_troop_id && src_slot_no == dst_slot_no`.
    - `move_qty <= 0 || move_qty >= srcQty` performs a full-stack move.
-   - Moving to the exact same `(troop_id, slot_no)` returns `dst_slot_no`.
+   - Moving a valid non-empty slot to the exact same `(troop_id, slot_no)` returns `dst_slot_no`.
    - `dst_slot_no == -1` auto-places via `addItems` and returns `invIdx + 10`.
    - `dst_slot_no` in `0..9` equips `1` unit and returns any displaced equipment into `srcInv` via `addItems`.
    - `dst_slot_no >= 10` (bounded by `dstInvIdx < 1,048,576`):
@@ -240,7 +241,6 @@ When `use_dynamic_inventory = 1`, [src/core/vm_opcodes.cpp](../src/core/vm_opcod
     - **Discoverability cues**: When active, the `?` help button switches to its gold contextual indicator with a corner badge and appends a `Queue Sorting` section to the help popover; whenever the left footer is not displaying finite slot capacity, the left footer also shows an inline sorting hint whose hover tooltip lists the full drag and keyboard controls.
     - **Reset**: Automatically resets to disabled (clearing `target_troop_id`) on inventory window close (`CloseInventoryWindowCleanly`), `rglWindowManager::clear`, and `mbGame::unload`. May be combined with `4008` (`set_inventory_left_title`).
 
-
 13. **`4012` — `wse_inv_set_status_bar_tooltip` `(section1_str_or_sreg, [section2_str_or_sreg], [section3_str_or_sreg], [section4_str_or_sreg])`**
     Requires `use_dynamic_inventory = 1`. Sets a unified multi-line hover tooltip displayed immediately (`0ms`) when hovering anywhere over the right-pane footer bar. Accepts up to `4` sections; lines inside each section split on `\n` or `^` (with automatic CJK/ASCII boundary spacing). All non-empty sections render stacked with visual spacer lines between them, and multi-line sections highlight their first line in gold. Passing `""` for all sections clears the tooltip; resets automatically on game unload (`mbGame::unload`).
 
@@ -253,6 +253,7 @@ When `use_dynamic_inventory = 1`, [src/core/vm_opcodes.cpp](../src/core/vm_opcod
       - `ret1` number: `ok = true`, writes `reg0 = ret1`; optional `ret2` string writes `s0`.
       - `ret1` string: `ok = true`, writes `s0 = ret1`.
       - `ret1` nil: `ok = true`.
+
 ### 4.3 `header_operations.py` Snippet
 
 ```python

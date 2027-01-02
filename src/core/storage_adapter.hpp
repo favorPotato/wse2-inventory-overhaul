@@ -95,6 +95,7 @@ TroopDynInv* ResolveDynInvFromInventoryPtr(const MbTroopInventory* invPtr, int32
 
 // Queries live engine MbItemKind / MbItem metadata for an item.
 ItemMeta QueryEngineItemMeta(int32_t itemId, uint32_t itemFlags);
+float CalcEngineEntryUnitWeight(const MbItemKind* kind, const InvEntry& e, bool stackConsumablesByUnit);
 
 // Returns the active adapter based on g_config.use_dynamic_inventory.
 IInventoryStorageAdapter* GetActiveStorageAdapter();

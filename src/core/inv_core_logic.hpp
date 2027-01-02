@@ -67,8 +67,7 @@ struct ItemMeta {
     bool isConsumable() const { return (properties & kItpConsumable) != 0; }
 };
 
-using ItemMetaProvider  = std::function<ItemMeta(int32_t itemId, uint32_t itemFlags)>;
-using DefaultFlagsFn    = std::function<uint32_t(int32_t itemId, uint8_t imod)>;
+using ItemMetaProvider = std::function<ItemMeta(int32_t itemId, uint32_t itemFlags)>;
 
 // ---------------------------------------------------------------------------
 // Canonical full-state & storage merge rules (Spec 3.2)
@@ -119,7 +118,7 @@ private:
     static uint64_t makeKey(int32_t itemId, bool isBuy) {
         return (static_cast<uint64_t>(static_cast<uint32_t>(itemId)) << 1) | (isBuy ? 1ULL : 0ULL);
     }
-    std::unordered_map<uint64_t, int32_t> m_accum;
+    std::unordered_map<uint64_t, int64_t> m_accum;
 };
 
 // ---------------------------------------------------------------------------
@@ -133,8 +132,11 @@ struct TroopDynInv {
 
     // Invariant 2: always >= max(vanillaCap, size + 16)
     int32_t getCapacity(int32_t vanillaCap) const {
-        const int32_t dynCap = static_cast<int32_t>(entries.size()) + kDynamicFreeBuffer;
-        return (vanillaCap > dynCap) ? vanillaCap : dynCap;
+        const int64_t dynCap = static_cast<int64_t>(entries.size()) + static_cast<int64_t>(kDynamicFreeBuffer);
+        const int64_t cap = (vanillaCap > dynCap) ? static_cast<int64_t>(vanillaCap) : dynCap;
+        return (cap > std::numeric_limits<int32_t>::max())
+                   ? std::numeric_limits<int32_t>::max()
+                   : static_cast<int32_t>(cap);
     }
 
     int32_t getUsedSlots() const {
@@ -227,10 +229,10 @@ struct TroopDynInv {
 };
 
 // ---------------------------------------------------------------------------
-// Pure Engine Parity Helpers (verified against mb_warband_wse2_x64.exe)
+// Pure Engine Parity Helpers
 // ---------------------------------------------------------------------------
 
-// Mirrors mbTroop::findSuitableItem (0x24f310..0x24f717) dual branch:
+// Mirrors mbTroop::findSuitableItem dual branch:
 // - canEquipExtraFlag == 0: hero picks highest base value; non-hero rolls 1.7f / (guaranteed ? count : count + 3)
 //   with native hash, picking highest passing value or (if guaranteed) cheapest fallback.
 // - canEquipExtraFlag != 0: weighted draw by entry.quantity using seed * 0x25082d43 + 0x2a065aeb.
@@ -244,22 +246,22 @@ int32_t SelectSuitableItemSlot(const TroopDynInv& inv,
                                const SuitableItemMatchFn& matchAndValueFn,
                                uint32_t* ioEquipRandSeed = nullptr);
 
-// Mirrors mbMission::replaceInventoryItem (0x12dcee..0x12dd02 & 0x12dd9e..0x12ddb2):
+// Mirrors mbMission::replaceInventoryItem:
 // Matches (itemId, imod), plus byte0 equality whenever oldItem's kind provides ammo.
 bool MatchesMissionReplaceTarget(int32_t slotItemId,
                                  uint32_t slotFlags,
                                  const MbItem& oldItem,
                                  bool oldProvidesAmmo);
 
-// Mirrors mbTroop::refillItems (0x24fae8..0x24fb6a):
-// When playerOnlyFilter == true, ONLY refills types {5, 6, 7, 10} without bit 34 (0x400000000ULL).
+// Mirrors mbTroop::refillItems:
+// When playerOnlyFilter == true, ONLY refills types {5, 6, 7, 10} without kItpNoPlayerRefill.
 // Returns true if ioFlags was updated.
 bool RefillItemFlagsInPlace(int32_t itemId,
                             uint32_t& ioFlags,
                             const ItemMeta& meta,
                             bool playerOnlyFilter);
 
-// Mirrors mbGame::removeItemsFromTroop (0x0e07b0) across dynamic inventory + equipment[0..9].
+// Mirrors mbGame::removeItemsFromTroop across dynamic inventory + equipment[0..9].
 int32_t RemoveItemsFromTroopStorage(TroopDynInv& inv,
                                     MbTroopEquipment& equip,
                                     int32_t itemId,
@@ -278,19 +280,19 @@ int32_t ExecuteRemoveItemOpcode(uint32_t opcode,
                                 const ItemMetaProvider& metaFn,
                                 int64_t& ioReg0);
 
-// Mirrors opcode 1539 (troop_loot_troop, 0x1d7450..0x1d761a) IEEE754 constants and dual-loop logic.
+// Mirrors opcode 1539 (troop_loot_troop) IEEE754 constants and dual-loop logic.
 constexpr float kLootCurveExponent   = 0.8f;
 constexpr float kLootCurveOffset     = 20.0f;
 constexpr float kLootModifierQuality = 0.1f;
 float CalcTroopLootChance(int32_t itemValue, int32_t prob);
 
 // Mirrors opcode 1539 (troop_loot_troop):
-// - prob <= 0 exits immediately (matching 0x1401d73dc).
-// - Loop 1 (0x1401d7450..0x1401d74cb): unconditionally copies every kItpAlwaysLoot item from
-//   srcEquip[0..9] and srcInv into dstInv preserving original item_flags/modifier (and srcInv entry
-//   quantity without re-multiplying unit-stacked consumables).
-// - Loop 2 (0x1401d7500..0x1401d761a): 10 random draws against denom = max(50, totalWeight) so sparse
-//   troops match vanilla rand(50) empty-slot skips; skips kItpUnique | kItpAlwaysLoot.
+// - prob <= 0 exits immediately.
+// - Loop 1: unconditionally copies every kItpAlwaysLoot item from srcEquip[0..9] and srcInv into
+//   dstInv preserving original item_flags/modifier (and srcInv entry quantity without re-multiplying
+//   unit-stacked consumables).
+// - Loop 2: 10 random draws against denom = max(50, totalWeight) so sparse troops match vanilla
+//   rand(50) empty-slot skips; skips kItpUnique | kItpAlwaysLoot.
 void ExecuteTroopLootTroop(const MbTroopEquipment& srcEquip,
                            const TroopDynInv& srcInv,
                            TroopDynInv& dstInv,
@@ -371,7 +373,7 @@ bool ReorderOrderedVanillaInv(MbItem* items,
                               int32_t* outNewSlotIdx = nullptr);
 
 // Inserts items into dynamic storage without merging (append when insertBeforeSlotIdx < 0).
-// Unpacks count <= kMaxOrderedUnpackCount non-consumable non-ammo stacks into qty=1 entries.
+// Unpacks count <= kMaxOrderedUnpackCount non-consumable stacks into qty=1 entries.
 int32_t InsertOrderedDynInv(TroopDynInv& inv,
                             int32_t itemId,
                             uint32_t itemFlags,

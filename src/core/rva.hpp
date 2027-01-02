@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 
 namespace wse2inv {
@@ -182,7 +181,7 @@ constexpr uintptr_t mbGame_unload                   = 0x0f8ca0;
 constexpr uintptr_t mbTroop_readStream              = 0x28b580;
 constexpr uintptr_t mbGame_saveTroops_invLoop       = 0x0fb792; // resumes at 0x0fb7c2
 constexpr uintptr_t mbGame_saveTroops_invResume     = 0x0fb7c2;
-constexpr uintptr_t mbGame_loadTroops_errorCall     = 0x0fa4f1; // call rglLoadError (0x395b80) inside .pdata frame
+constexpr uintptr_t mbGame_loadTroops_errorCall     = 0x0fa4f1; // call rglLoadError inside .pdata frame
 constexpr uintptr_t mbGame_loadTroops_invLoop       = 0x0fa6de; // resumes at 0x0fa715
 constexpr uintptr_t mbGame_loadTroops_invResume     = 0x0fa715;
 

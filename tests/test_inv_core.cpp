@@ -214,12 +214,12 @@ int TestConfigResolutionAndCoupling() {
             "[module:Other Mod]\n"
             "can_stash_horses = 0\n"
             "\n"
-            "[module:Prophesy of Pendor V3.9.5]\n"
+            "[module:MyMod]\n"
             "use_dynamic_inventory = 1\n"
             "disable_inventory_speed_penalty = 0\n";
 
         ConfigLayer gLayer{}, mLayer{};
-        ParseWse2InvIniText(iniText, std::strlen(iniText), "Prophesy of Pendor V3.9.5", gLayer, mLayer);
+        ParseWse2InvIniText(iniText, std::strlen(iniText), "MyMod", gLayer, mLayer);
 
         InvConfig cfg = ResolveConfig(modIni, gLayer, mLayer);
         CHECK(cfg.use_dynamic_inventory == true);
@@ -1121,9 +1121,24 @@ int TestMoveAndCopyEdgeCases() {
     eqA.m_items[0] = MbItem{10, MakeFlags(26, 0)};
     eqA.m_items[1] = MbItem{20, MakeFlags(0, 360)};
 
-    // 1) Self-move on equipment slot is safe no-op returning slot
+    // 1) Self-move on valid non-empty equipment slot is safe no-op returning slot
     CHECK(op4000::MoveSlotItem(eqA, invA, 0, eqA, invA, 0, 1, true, MockMeta, true) == 0);
     CHECK(eqA.m_items[0].m_itemKindNo == 10);
+
+    // 1b) Self-move (sameTroop && srcSlot == dstSlot) on empty, negative, or OOB srcSlot MUST return -1
+    CHECK(op4000::MoveSlotItem(eqA, invA, 2, eqA, invA, 2, 1, true, MockMeta, true) == -1); // empty equip slot
+    CHECK(op4000::MoveSlotItem(eqA, invA, kNumEquipSlots + 0, eqA, invA, kNumEquipSlots + 0, 1, true, MockMeta, true) == -1); // empty inv slot
+    CHECK(op4000::MoveSlotItem(eqA, invA, kNumEquipSlots + kMaxDynamicSlotIndex, eqA, invA, kNumEquipSlots + kMaxDynamicSlotIndex, 1, true, MockMeta, true) == -1);
+    CHECK(op4000::MoveSlotItem(eqA, invA, -1, eqA, invA, -1, 1, true, MockMeta, true) == -1);
+    CHECK(op4000::MoveSlotItem(eqA, invA, -5, eqA, invA, -5, 1, true, MockMeta, true) == -1);
+
+    // 1c) Self-move on an explicit hole inside entries[] also returns -1, while valid inv slot returns dstSlot
+    invA.entries.push_back(InvEntry{-1, 0, 0}); // slot 10 (hole)
+    invA.entries.push_back(InvEntry{60, 0, 2}); // slot 11 (Velvet x2)
+    CHECK(op4000::MoveSlotItem(eqA, invA, kNumEquipSlots + 0, eqA, invA, kNumEquipSlots + 0, 1, true, MockMeta, true) == -1);
+    CHECK(op4000::MoveSlotItem(eqA, invA, kNumEquipSlots + 1, eqA, invA, kNumEquipSlots + 1, 1, true, MockMeta, true) == kNumEquipSlots + 1);
+    CHECK(invA.getSlot(1).item_id == 60 && invA.getSlot(1).quantity == 2);
+    invA.entries.clear();
 
     // 2) Equip-to-equip displacement returns displaced item to srcInv
     CHECK(op4000::MoveSlotItem(eqA, invA, 0, eqA, invA, 1, 1, true, MockMeta, true) == 1);
@@ -1353,6 +1368,21 @@ int TestX64PrologueDecoder() {
         const uint8_t padInsn[] = { 0xCC };
         CHECK(DecodeX64Insn(retInsn, 1).isRet && !DecodeX64Insn(retInsn, 1).isPadding);
         CHECK(DecodeX64Insn(padInsn, 1).isPadding && !DecodeX64Insn(padInsn, 1).isRet);
+
+        // 0x0F 0x2C (cvttss2si) & 0x0F 0x2D (cvtsi2ss) in rglWindowManager::clear 14-byte path
+        const DecodedX64Insn dCvtt = DecodeX64Insn(prolog::rglWindowManager_clear + 10,
+                                                   sizeof(prolog::rglWindowManager_clear) - 10);
+        CHECK(!dCvtt.invalid && dCvtt.len == 9 && dCvtt.isRipRel && dCvtt.ripDispOff == 5);
+        CHECK(ComputeX64BoundaryLen(prolog::rglWindowManager_clear, sizeof(prolog::rglWindowManager_clear), 14) == 19);
+
+        const uint8_t cvtsi[] = { 0xF3, 0x0F, 0x2D, 0xC0 };
+        CHECK(!DecodeX64Insn(cvtsi, sizeof(cvtsi)).invalid && DecodeX64Insn(cvtsi, sizeof(cvtsi)).len == 4);
+
+        // ComputeX64BoundaryLen fails closed (returns 0) on invalid/truncated code
+        const uint8_t badOp[] = { 0x90, 0x0F, 0x0B, 0x90, 0x90, 0x90 };
+        CHECK(ComputeX64BoundaryLen(badOp, sizeof(badOp), 5) == 0);
+        CHECK(ComputeX64BoundaryLen(prolog::WinMain, 3, 5) == 0);
+        CHECK(ComputeX64BoundaryLen(nullptr, 16, 5) == 0);
     }
 
     ++g_passed;
@@ -1811,6 +1841,10 @@ int TestCsvTableAndLuaHelpers() {
     CsvTable table;
     CHECK(table.Size() == 0);
     CHECK(table.Find("k_missing") == nullptr);
+    CHECK(table.LoadBuffer("") == 0);
+    CHECK(table.Size() == 0);
+    CHECK(table.LoadBuffer("\xEF\xBB\xBF") == 0);
+    CHECK(table.Size() == 0);
 
     // BOM stripping, CRLF & LF, comments, empty lines, empty keys, missing separator, \n unescape
     const std::string enBuf =
@@ -1840,6 +1874,9 @@ int TestCsvTableAndLuaHelpers() {
     CHECK(*table.Find("k_hello") == "Ni Hao");
     CHECK(*table.Find("k_only_en") == "English Only");
     CHECK(*table.Find("k_new") == "New Entry");
+    CHECK(table.LoadBuffer("") == 0);
+    CHECK(table.LoadBuffer("\xEF\xBB\xBF") == 0);
+    CHECK(table.Size() == 5);
 
     table.Clear();
     CHECK(table.Size() == 0);
@@ -1865,6 +1902,147 @@ int TestCsvTableAndLuaHelpers() {
     CHECK(NormalizeLuaHandlerName("FooBar_123") == "foobar_123");
     CHECK(NormalizeLuaHandlerName("   ") == "");
     CHECK(NormalizeLuaHandlerName("a b  c") == "a_b__c");
+
+    // Transparent CsvTable::Find with non-null-terminated string_view slice
+    {
+        CsvTable sliceTbl;
+        CHECK(sliceTbl.LoadBuffer("alpha|one\r\nbeta|two\r\n") == 2);
+        const std::string compound = "prefix_alpha_suffix";
+        const std::string_view keySlice(compound.data() + 7, 5);
+        const std::string* hit = sliceTbl.Find(keySlice);
+        CHECK(hit != nullptr && *hit == "one");
+    }
+
+    ++g_passed;
+    return 0;
+}
+
+int TestM1EngineeringFixes() {
+    constexpr int32_t kMaxI32 = std::numeric_limits<int32_t>::max();
+    constexpr int32_t kMinI32 = std::numeric_limits<int32_t>::min();
+
+    // 1) SlotAddQuantity on equipment slot with INT32_MAX / INT32_MIN (no signed overflow UB)
+    {
+        MbTroopEquipment eq{};
+        TroopDynInv inv;
+        eq.m_items[0] = MbItem{10, MakeFlags(0, 0)};
+        CHECK(op4000::SlotAddQuantity(eq, inv, 0, kMaxI32) == 1);
+        CHECK(eq.m_items[0].isValid());
+        CHECK(op4000::SlotAddQuantity(eq, inv, 0, kMinI32) == 0);
+        CHECK(!eq.m_items[0].isValid());
+    }
+
+    // 2) CopyInventory self-copy modes 0 and 2 still compact & merge in-place
+    {
+        MbTroopEquipment selfEq{};
+        TroopDynInv selfInv;
+        selfEq.m_items[0] = MbItem{10, MakeFlags(0, 0)};
+        selfInv.entries = {
+            InvEntry{-1, 0, 0},
+            InvEntry{10, MakeFlags(0, 0), 2},
+            InvEntry{-1, 0, 0},
+            InvEntry{10, MakeFlags(0, 0), 3},
+        };
+        op4000::CopyInventory(selfEq, selfInv, selfEq, selfInv, 0, MockMeta, false);
+        CHECK(selfInv.entries.size() == 1 && selfInv.entries[0].quantity == 5);
+
+        selfInv.entries.push_back(InvEntry{-1, 0, 0});
+        selfInv.entries.push_back(InvEntry{10, MakeFlags(0, 0), 4});
+        op4000::CopyInventory(selfEq, selfInv, selfEq, selfInv, 2, MockMeta, false);
+        CHECK(selfInv.entries.size() == 1 && selfInv.entries[0].quantity == 9);
+        CHECK(selfEq.m_items[0].m_itemKindNo == 10);
+    }
+
+    // 3) Widened int64_t arithmetic in CalcCumulativePackShareDelta, TradePriceEventCounter,
+    //    countByItemId, removeByItemId, RemoveItemsFromTroopStorage
+    {
+        CHECK(CalcCumulativePackShareDelta(kMaxI32 - 10, 20, 100, 50) >= 0);
+        CHECK(CalcCumulativePackShareDelta(0, 1000000, 5000, 1) == kMaxI32);
+
+        TradePriceEventCounter ctr;
+        CHECK(ctr.recordUnits(50, true, kMaxI32, 50) == kMaxI32 / 50);
+        CHECK(ctr.recordUnits(50, true, kMaxI32, 50) > 0);
+
+        TroopDynInv big;
+        big.entries.push_back(InvEntry{70, MakeFlags(0, 0), kMaxI32 - 1});
+        big.entries.push_back(InvEntry{70, MakeFlags(0, 0), 100});
+        CHECK(big.countByItemId(70) == kMaxI32);
+
+        int32_t outVal = 0;
+        CHECK(big.removeByItemId(70, 1000000, MockMeta, outVal) == 1000000);
+        CHECK(outVal == kMaxI32);
+
+        MbTroopEquipment eq{};
+        eq.m_items[0] = MbItem{70, MakeFlags(0, 0)};
+        CHECK(RemoveItemsFromTroopStorage(big, eq, 70, 1000000, MockMeta, outVal) == 1000000);
+        CHECK(outVal == kMaxI32);
+    }
+
+    // 4) ParseWse2InvIniText trims untrimmed currentModuleName
+    {
+        const char* ini = "[module:Test Mod]\nuse_list_inventory = 1\n";
+        ConfigLayer gLayer{}, mLayer{};
+        ParseWse2InvIniText(ini, std::strlen(ini), "  Test Mod \t", gLayer, mLayer);
+        CHECK(mLayer.has_use_list_inventory && mLayer.use_list_inventory);
+    }
+
+    // 5) compactAndMerge / serializeV1 / addItems / InsertOrderedDynInv hard cap enforcement
+    {
+        TroopDynInv capped;
+        // Single non-mergeable entry with bogus huge quantity cannot OOM-expand past kMaxSaveEntriesPerTroop
+        capped.entries.push_back(InvEntry{50, MakeFlags(0, 0), static_cast<int32_t>(kMaxSaveEntriesPerTroop + 5U)});
+        capped.compactAndMerge(MockMeta, false);
+        CHECK(capped.entries.size() == kMaxSaveEntriesPerTroop);
+
+        // Even if entries somehow holds > kMaxSaveEntriesPerTroop mergeable entries, serializeV1 matches header count & emitted records
+        capped.entries.push_back(InvEntry{50, MakeFlags(0, 1), 1});
+        std::vector<uint32_t> stream;
+        stream.reserve(2U + kMaxSaveEntriesPerTroop * 3U);
+        capped.serializeV1(
+            [&](int32_t v) { stream.push_back(static_cast<uint32_t>(v)); },
+            [&](uint32_t v) { stream.push_back(v); },
+            MockMeta, false);
+        CHECK(static_cast<int32_t>(stream[0]) == kSaveMagicV1);
+        CHECK(stream[1] == kMaxSaveEntriesPerTroop);
+        CHECK(stream.size() == 2U + static_cast<size_t>(stream[1]) * 3U);
+
+        // addItems and InsertOrderedDynInv respect kMaxDynamicSlotIndex
+        CHECK(capped.addItems(50, MakeFlags(0, 2), 3, MockMeta, false) == -1);
+        CHECK(InsertOrderedDynInv(capped, 50, MakeFlags(0, 2), 1, -1, MockMeta, false) == 0);
+        CHECK(capped.entries.size() == static_cast<size_t>(kMaxDynamicSlotIndex));
+    }
+
+    // 6) O(N) deserializeAuto scaling on 20,000 non-mergeable entries
+    {
+        TroopDynInv src;
+        constexpr uint32_t kScaleN = 20000U;
+        src.entries.reserve(kScaleN);
+        for (uint32_t i = 0; i < kScaleN; ++i) {
+            src.entries.push_back(InvEntry{50, MakeFlags(static_cast<uint8_t>(i % kImodMaxCount), i & 0xFFU), 1});
+        }
+        std::vector<uint32_t> stream;
+        stream.reserve(2U + kScaleN * 3U);
+        src.serializeV1(
+            [&](int32_t v) { stream.push_back(static_cast<uint32_t>(v)); },
+            [&](uint32_t v) { stream.push_back(v); },
+            MockMeta, false);
+        CHECK(stream.size() == 2U + kScaleN * 3U);
+
+        TroopDynInv dst;
+        size_t pos = 0;
+        const bool ok = dst.deserializeAuto(
+            [&]() { return static_cast<int32_t>(stream[pos++]); },
+            [&]() { return stream[pos++]; },
+            MockMeta, false);
+        CHECK(ok);
+        CHECK(pos == stream.size());
+        CHECK(dst.entries.size() == kScaleN);
+        CHECK(dst.entries.front().item_id == 50 && dst.entries.front().quantity == 1 &&
+              dst.entries.front().item_flags == MakeFlags(0, 0));
+        CHECK(dst.entries.back().item_id == 50 && dst.entries.back().quantity == 1 &&
+              dst.entries.back().item_flags == MakeFlags(static_cast<uint8_t>((kScaleN - 1U) % kImodMaxCount),
+                                                         (kScaleN - 1U) & 0xFFU));
+    }
 
     ++g_passed;
     return 0;
@@ -1894,6 +2072,7 @@ int main() {
     if (TestTroopLootTroop1539() != 0) return 1;
     if (TestOrderedSlotHelpersDynAndVanilla() != 0) return 1;
     if (TestCsvTableAndLuaHelpers() != 0) return 1;
+    if (TestM1EngineeringFixes() != 0) return 1;
 
     std::printf("[test_inv_core] All %d test suites PASSED!\n", g_passed);
     return 0;

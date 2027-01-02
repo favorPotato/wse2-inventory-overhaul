@@ -1,5 +1,7 @@
 #pragma once
 
+#include <type_traits>
+
 #include "core/common.hpp"
 
 namespace wse2inv {
@@ -31,7 +33,7 @@ inline bool InstallHookT(const char* name,
                          const uint8_t* expectedPrologue,
                          size_t expectedLen,
                          Fn detour,
-                         Fn* outOriginal) {
+                         std::type_identity_t<Fn>* outOriginal = nullptr) {
     void* tramp = nullptr;
     if (!InstallHook(name, rva, expectedPrologue, expectedLen,
                      reinterpret_cast<void*>(detour), &tramp)) {

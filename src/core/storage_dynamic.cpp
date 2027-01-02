@@ -81,6 +81,19 @@ ItemMeta QueryEngineItemMeta(int32_t itemId, uint32_t itemFlags) {
     return meta;
 }
 
+float CalcEngineEntryUnitWeight(const MbItemKind* kind, const InvEntry& e, bool stackConsumablesByUnit) {
+    if (!kind) return 0.0f;
+    float unitW = kind->weight();
+    if (stackConsumablesByUnit && (kind->properties() & kItpConsumable) != 0ULL) {
+        MbItem tmp = e.toMbItem();
+        const int32_t maxA = CallItemGetMaxAmmo(&tmp);
+        if (maxA > 0) {
+            unitW /= static_cast<float>(maxA);
+        }
+    }
+    return unitW;
+}
+
 namespace {
 
 class DynamicStorageAdapter final : public IInventoryStorageAdapter {
@@ -243,14 +256,7 @@ public:
             if (e.isEmpty()) continue;
             const MbItemKind* kind = GetItemKindSafe(e.item_id);
             if (!kind) continue;
-            float unitW = kind->weight();
-            if (g_config.stack_consumables_by_unit && (kind->properties() & kItpConsumable) != 0ULL) {
-                MbItem tmp = e.toMbItem();
-                const int32_t maxA = CallItemGetMaxAmmo(&tmp);
-                if (maxA > 0) {
-                    unitW /= static_cast<float>(maxA);
-                }
-            }
+            const float unitW = CalcEngineEntryUnitWeight(kind, e, g_config.stack_consumables_by_unit);
             total += unitW * static_cast<float>(e.quantity);
         }
         return total;

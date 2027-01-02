@@ -292,8 +292,8 @@ void InstallConfiguredFeatureHooks() {
         stats.track("disable_inventory_speed_penalty", ok);
         if (ok) LogInfo("[OK] disable_inventory_speed_penalty=1 enabled (skipping all parties)");
     } else if (g_config.disable_inventory_speed_penalty == 2 || g_config.use_dynamic_inventory) {
-        dyn_internal::InstallCalcSpeedMidHook(stats);
-        if (g_config.disable_inventory_speed_penalty == 2) {
+        const bool ok = dyn_internal::InstallCalcSpeedMidHook(stats);
+        if (ok && g_config.disable_inventory_speed_penalty == 2) {
             LogInfo("[OK] disable_inventory_speed_penalty=2 enabled (skipping player main party only)");
         }
     }
@@ -314,8 +314,8 @@ void InstallConfiguredFeatureHooks() {
         return;
     }
 
-    // Categories 1..4: Save/Load, Troop/Inventory, mbGame, Mission, Refill/Discharge
-    dyn_internal::InstallDynamicTroopAndGameHooks(stats, invOpenHooked, unloadHooked);
+    dyn_internal::InstallDynamicTroopHooks(stats);
+    dyn_internal::InstallDynamicGameHooks(stats, invOpenHooked, unloadHooked);
 
     // Category 5: Script VM Pre-Dispatch for vanilla inventory opcodes
     stats.track("mbStatement::execute (dynamic inv)", InstallDynamicVmExecuteHook());

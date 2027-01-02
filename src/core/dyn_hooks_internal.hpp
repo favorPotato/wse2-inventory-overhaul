@@ -47,17 +47,25 @@ inline void AssertVanilla96Empty(const MbTroopInventory&, const char*) {}
 void ResetTransientSessionState();
 
 // Mid-function x64 stub installers (src/core/dyn_mid_stubs.cpp)
-void InstallCalcSpeedMidHook(HookInstallStats& stats);
+bool InstallCalcSpeedMidHook(HookInstallStats& stats);
 void InstallSaveLoadMidHooks(HookInstallStats& stats);
 void InstallUpdateHourMidHook(HookInstallStats& stats);
 
-// Lifecycle, troop, game & mission detour installers (src/core/dyn_troop_hooks.cpp)
+// Troop & inventory detour installer (src/core/dyn_troop_hooks.cpp)
+void InstallDynamicTroopHooks(HookInstallStats& stats);
+
+// Lifecycle, game, mission & refill detour installers (src/core/dyn_game_hooks.cpp)
 bool InstallInvWindowOpenHook(HookInstallStats& stats);
 bool InstallGameUnloadHook(HookInstallStats& stats);
-void InstallDynamicTroopAndGameHooks(HookInstallStats& stats, bool invOpenHooked, bool unloadHooked);
+void InstallDynamicGameHooks(HookInstallStats& stats, bool invOpenHooked, bool unloadHooked);
 
 // Restores vanilla player item gain/loss chat notifications in dynamic mode.
 void DisplayPlayerItemMessage(const char* locKey, int32_t itemId, int32_t count, uint32_t colorArgb);
+int32_t AddNewItemsToTroopDynamic(int32_t troopNo,
+                                  int32_t itemId,
+                                  int32_t count,
+                                  int32_t imod = 0,
+                                  int32_t* outTotalUnits = nullptr);
 void AddItemToPlayerDynamic(MbGame* game, int32_t itemId, int32_t imod);
 
 } // namespace wse2inv::dyn_internal

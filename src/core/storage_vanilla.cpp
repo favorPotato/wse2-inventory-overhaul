@@ -46,6 +46,20 @@ public:
         MbTroop* troop = game ? game->getTroopSafe(troopNo) : nullptr;
         if (!troop) return 0;
         const int32_t cap = std::min(getMaxSlots(troopNo), kVanillaMaxInvSlots);
+        return countUsedSlots(troop, cap);
+    }
+
+    int32_t getFreeSlots(int32_t troopNo) const override {
+        MbGame* game = GetGame();
+        MbTroop* troop = game ? game->getTroopSafe(troopNo) : nullptr;
+        if (!troop) return 0;
+        const int32_t cap = std::min(getMaxSlots(troopNo), kVanillaMaxInvSlots);
+        const int32_t freeSlots = cap - countUsedSlots(troop, cap);
+        return (freeSlots > 0) ? freeSlots : 0;
+    }
+
+private:
+    static int32_t countUsedSlots(const MbTroop* troop, int32_t cap) {
         int32_t used = 0;
         for (int32_t i = 0; i < cap; ++i) {
             if (troop->inventory().m_items[i].isValid()) ++used;
@@ -53,11 +67,7 @@ public:
         return used;
     }
 
-    int32_t getFreeSlots(int32_t troopNo) const override {
-        const int32_t cap = std::min(getMaxSlots(troopNo), kVanillaMaxInvSlots);
-        const int32_t freeSlots = cap - getUsedSlots(troopNo);
-        return (freeSlots > 0) ? freeSlots : 0;
-    }
+public:
 
     void forEachEntry(int32_t troopNo, EntryCallback fn, void* user) const override {
         if (!fn) return;

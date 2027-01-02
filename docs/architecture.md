@@ -8,13 +8,13 @@ For user-facing switches, VM opcodes, and savegame formats see [modding-api.md](
 
 ## 1. Directory Boundaries & Host-Testable Layering
 
-The codebase contains `28` `.cpp` translation units: `13` under `src/core/` and `15` under `src/ui/`. Modules split cleanly along the OS/engine dependency boundary:
+The codebase contains `30` `.cpp` translation units: `15` under `src/core/` and `15` under `src/ui/`. Modules split cleanly along the OS/engine dependency boundary:
 
 - **Host-portable pure C++20 modules** (zero `<windows.h>`, Direct3D 9, or live WSE2 process dependencies):
-  - `src/core/`: `game_types.hpp`, `rva.hpp`, `x64_decode.hpp`, `inv_core_logic.{hpp,cpp}`, `config.{hpp,cpp}` (parser/resolver core), `csv_table.{hpp,cpp}`
+  - `src/core/`: `game_types.hpp`, `rva.hpp`, `x64_decode.hpp`, `inv_core_logic.hpp`, `inv_core_logic.cpp`, `inv_vm_logic.cpp`, `config.{hpp,cpp}` (parser/resolver core), `csv_table.{hpp,cpp}`
   - `src/ui/`: `text_format.{hpp,cpp}`, `trade_ledger.{hpp,cpp}`, `compare_logic.{hpp,cpp}`, `session_model.{hpp,cpp}`
 - **Win32 / RGL / Direct3D 9 runtime modules**:
-  - `src/core/`: `xinput_proxy.cpp`, `hook.{hpp,cpp}`, `common.{hpp,cpp}`, `storage_{vanilla,dynamic}.cpp`, `dyn_hooks.{hpp,cpp}`, `dyn_hooks_internal.hpp`, `dyn_mid_stubs.cpp`, `dyn_troop_hooks.cpp`, `lua_bridge.{hpp,cpp}`, `vm_opcodes.{hpp,cpp}`
+  - `src/core/`: `xinput_proxy.cpp`, `hook.{hpp,cpp}`, `common.{hpp,cpp}`, `storage_{adapter.hpp,vanilla.cpp,dynamic.cpp}`, `dyn_hooks.{hpp,cpp}`, `dyn_hooks_internal.hpp`, `dyn_mid_stubs.cpp`, `dyn_{troop,game}_hooks.cpp`, `lua_bridge.{hpp,cpp}`, `vm_opcodes.{hpp,cpp}`
   - `src/ui/`: `rgl_utils.{hpp,cpp}`, `atlas_dx9.{hpp,cpp}`, `tooltip_cmp.{hpp,cpp}`, `list_{internal.hpp,build.cpp,widgets.cpp,text_mesh.cpp,render_pane.cpp,render.cpp,actions.cpp,input.cpp,window.{hpp,cpp}}`
 
 Dependencies point inward from runtime glue toward pure logic modules. Because pure modules carry no Win32 or DX9 headers, [tests/run.py](../tests/run.py) compiles `test_inv_core` and `test_ui_session` natively on both Linux and Windows (with optional `--sanitize` enabling ASan + UBSan), validates 11-language CSV parity under `languages/*/inv_overhaul.csv`, and optionally invokes [tests/verify_prologues.py](../tests/verify_prologues.py) against a WSE2 executable.

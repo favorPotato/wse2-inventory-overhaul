@@ -118,7 +118,7 @@ inline DecodedX64Insn DecodeX64Insn(const uint8_t* code, size_t maxLen) {
             return d;
         }
         if (op2 == 0x1F || op2 == 0x10 || op2 == 0x11 || op2 == 0x28 || op2 == 0x29 ||
-            op2 == 0x2E || op2 == 0x2F || (op2 >= 0x40 && op2 <= 0x4F) ||
+            op2 == 0x2C || op2 == 0x2D || op2 == 0x2E || op2 == 0x2F || (op2 >= 0x40 && op2 <= 0x4F) ||
             op2 == 0x58 || op2 == 0x59 || op2 == 0x5B || op2 == 0x5C || op2 == 0x5E || op2 == 0x6E ||
             op2 == 0xB6 || op2 == 0xB7 || op2 == 0xBE || op2 == 0xBF || op2 == 0xAF) {
             finishModRM(0);
@@ -219,13 +219,14 @@ inline DecodedX64Insn DecodeX64Insn(const uint8_t* code, size_t maxLen) {
 
 // Compute the instruction boundary length >= minBytes for a reference prologue.
 inline size_t ComputeX64BoundaryLen(const uint8_t* code, size_t maxLen, size_t minBytes) {
+    if (!code || minBytes == 0) return 0;
     size_t pos = 0;
     while (pos < minBytes && pos < maxLen) {
         DecodedX64Insn d = DecodeX64Insn(code + pos, maxLen - pos);
-        if (d.invalid || d.len == 0) return maxLen;
+        if (d.invalid || d.len == 0) return 0;
         pos += d.len;
     }
-    return pos;
+    return (pos >= minBytes) ? pos : 0;
 }
 
 } // namespace wse2inv
