@@ -235,7 +235,7 @@ lhs_operations += [
 
 ### 5.1 Execution & State Preservation
 
-Callbacks execute synchronously through `CallModScriptPreservingState`, which wraps `mbGame::executeScript` while saving and restoring:
+Callbacks execute synchronously through `CallModScriptPreservingState`, which supports `0..32` parameters (zero-padded in `int64_t[32]` via `mbStatementBlock::execute`) while saving and restoring:
 
 - `reg0..reg127` (`128` 64-bit integer registers)
 - `s0..s127` (`128` string registers)

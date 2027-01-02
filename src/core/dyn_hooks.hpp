@@ -1,11 +1,31 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 
 #include "core/game_types.hpp"
 
 namespace wse2inv {
+
+// Zero-register-pollution RAII guard for Warband VM global state:
+// Saves/restores reg0..reg127, s0..s127, m_triggerParams[16], g_triggerResult,
+// g_scriptError, and g_skipStatement across synchronous script/Lua callbacks.
+// Saved buffer is heap-allocated to keep stack frames tiny (0 __chkstk).
+class ScopedModVmStateGuard {
+public:
+    ScopedModVmStateGuard();
+    ~ScopedModVmStateGuard();
+
+    ScopedModVmStateGuard(const ScopedModVmStateGuard&)            = delete;
+    ScopedModVmStateGuard& operator=(const ScopedModVmStateGuard&) = delete;
+    ScopedModVmStateGuard(ScopedModVmStateGuard&&)                 = delete;
+    ScopedModVmStateGuard& operator=(ScopedModVmStateGuard&&)      = delete;
+
+private:
+    struct SavedState;
+    std::unique_ptr<SavedState> saved_;
+};
 
 // ---------------------------------------------------------------------------
 // Phase 2 / Phase 3 Extension & UI Bridge APIs
@@ -40,12 +60,16 @@ void RequestOpenInventoryChest(int32_t chestTroopNo);
 // Looks up a script index in g_scriptManager by exact name (returns -1 if not defined).
 int32_t FindModScriptByName(const char* scriptName);
 
-// Zero-register-pollution callback invoker (Spec 2.5):
-// Saves and restores reg0..reg127, s0..s127, m_triggerParams[16], and g_triggerResult
-// across the synchronous mbGame::executeScript call.
+// Zero-register-pollution callback invokers:
+// Save and restore reg0..reg127, s0..s127, m_triggerParams[16], g_triggerResult,
+// g_scriptError, and g_skipStatement across synchronous script execution.
 bool CallModScriptPreservingState(int32_t scriptNo,
                                   int32_t param1,
                                   int32_t param2,
+                                  int64_t* outReg0 = nullptr);
+bool CallModScriptPreservingState(int32_t scriptNo,
+                                  const int64_t* params,
+                                  int32_t numParams,
                                   int64_t* outReg0 = nullptr);
 
 // Helper: take 1 item from a dynamic inventory slot (decrements quantity; clears in-place at 0).

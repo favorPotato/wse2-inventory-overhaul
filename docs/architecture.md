@@ -77,6 +77,7 @@ Each row tracks diff-cache keys (`boundKey64`, `boundLocked`, `boundSelected`, `
 - Symmetric `SessionIncomingTracker` separates newly transferred items into arrival-ordered bottom-docked rows while locked items pin to the top of the main list.
 - Active companion state lives in `ListWindowState::centerTroopNo`.
 - `iwm_equip_other` (`m_mode == 4`) normalizes to `iwm_view` (`0`) preselecting `originalOtherTroopNo` with `tempTroopNo` on the left pane, restoring original mode on close. One-shot opcode `4006` promotes `iwm_loot` (`1`) to `iwm_chest` (`3`).
+- Engine-to-mod callbacks execute via N-param `CallModScriptPreservingState` (`0..32` parameters through `mbStatementBlock::execute`).
 
 ### 4.3 LIFO `TradeSessionLedger` & Depth-Gated `SlotUndoRecorder`
 

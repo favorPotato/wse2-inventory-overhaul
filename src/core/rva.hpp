@@ -68,6 +68,7 @@ constexpr uintptr_t aligned_malloc                  = 0x4f5374;
 
 // Callable engine helpers (not hooked)
 constexpr uintptr_t mbGame_executeScript            = 0x10d3f0;
+constexpr uintptr_t mbStatementBlock_execute        = 0x22d610;
 constexpr uintptr_t mbGame_enqueueWindow            = 0x10d340;
 constexpr uintptr_t mbGame_getBuySellPrice          = 0x116450;
 constexpr uintptr_t mbItem_initializeFlags          = 0x13f0a0;

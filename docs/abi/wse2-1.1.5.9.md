@@ -22,7 +22,7 @@ For the previous verified baseline, see [wse2-1.1.5.8.md](./wse2-1.1.5.8.md). Fo
 
 ## 2. Summary of ABI & Behavioral Deltas (`1.1.5.8` -> `1.1.5.9`)
 
-- **PE Identity & RVAs**: All `202` `rva::*` entries shifted in `1.1.5.9` (`TimeDateStamp = 0x6b2f8052`, `SizeOfImage = 0x00859000`; `rglClipboardTake` was dropped after removing manual `Ctrl+V` handling). `47/60` hook prologues remain byte-identical; `13/60` changed (`WinMain` `14 -> 17` B, `rglWindowManager_clear` `18 -> 19` B, plus `11` displacement-only updates).
+- **PE Identity & RVAs**: All `203` `rva::*` entries shifted in `1.1.5.9` (`TimeDateStamp = 0x6b2f8052`, `SizeOfImage = 0x00859000`; `rglClipboardTake` was dropped after removing manual `Ctrl+V` handling, and `mbStatementBlock_execute` was added for N-parameter script callbacks). `47/60` hook prologues remain byte-identical; `13/60` changed (`WinMain` `14 -> 17` B, `rglWindowManager_clear` `18 -> 19` B, plus `11` displacement-only updates).
 - **`rglWidget` vtable shift (`+0x08` from old `+0x180` onward)**: New virtual slot inserted at `+0x180` (`rglWidget::getCursorOffsetX`, overridden by `rglTextBoxWidget`). `rglContainerWidget` (`+0x238/+0x240/+0x250`) and `rglScrollbarWidget` (`+0x238`) shift accordingly.
 - **`rglWidget` & subclass size/offset shifts**: `m_meshes` grew `10 -> 11` (slot `10` = text selection mesh) and a new `float m_textScrollOffset` was added at `+0x238` (init `-1.0f`).
   - `rglWidget`: `0x278 -> 0x288` (`+0x10`).
@@ -169,10 +169,11 @@ All layouts below match `static_assert`s in [`src/core/game_types.hpp`](../../sr
 | `+0x3c8` | `mbTroopEquipment` | `startingEquipment` (`0x50` B). |
 | `+0xa4d0` | `uint32_t` | `flags` (`kMtfBattleMode = 0x00000002`, `kMtfSynchInventory = 0x00010000`). |
 
-#### `mbStatement` (`0x110` B), `mbScript` (`0xb0` B) & `rglStream`
+#### `mbStatement` (`0x110` B), `mbScript` (`0xb0` B), `mbStatementBlock::execute` & `rglStream`
 
 - `mbStatement`: `+0x000 uint32_t m_opcode`, `+0x004 int32_t m_numOperands`, `+0x008 int64_t m_operands[32]`, `+0x108 int32_t m_endStatement`.
-- `mbScript`: `+0x00 rglString m_id` (`0x48` B), followed by `0x68` B of metadata/body pointers.
+- `mbScript`: `+0x00 rglString m_id` (`0x48` B), `+0x48 float m_interval` + 4 B pad, `+0x50 mbStatementBlock m_statementBlock` (`0x60` B, verified in `mbGame::executeScript` `add rax, 0x50` / `imul rcx, rcx, 0xb0`).
+- `mbStatementBlock::execute` (`rva::mbStatementBlock_execute = 0x22d610`, PDB symbol `?execute@mbStatementBlock@@QEAA_NHHHPEA_JPEAVmbCallStack@@@Z`): `bool (*)(void* block, int32_t contextFlags, int32_t depth, int32_t numParams, int64_t* params, void* callStack)` (MSVC x64 `__cdecl`). `mbGame::executeScript` (`0x10d3f0`) passes `contextFlags = 0x200000`, `depth = 0`, `params = int64_t[32]` (zero-padded), and `callStack = nullptr` (hardcoding `numParams = 2`); plugin N-parameter callbacks call `mbStatementBlock::execute` directly with `0 <= numParams <= 32`.
 - `rglStream` virtual table offsets:
   - `+0x28`: `writeUInt32(const uint32_t* value)`
   - `+0x30`: `writeInt32(const int32_t* value)`

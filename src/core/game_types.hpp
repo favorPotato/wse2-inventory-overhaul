@@ -682,10 +682,16 @@ struct MbInventoryWindow {
 // Exact 0xb0-byte mbScript entry inside mbScriptManager
 struct MbScript {
     static constexpr size_t kStride = 0xb0;
-    RglString m_id;            // +0x00..+0x47
-    uint8_t   m_rest[0x68];    // +0x48..+0xaf
+    static constexpr size_t kStatementBlockOffset = 0x50;
+    RglString m_id;                    // +0x00..+0x47
+    uint8_t   m_pad48[0x08];           // +0x48..+0x4f (float m_interval + padding)
+    uint8_t   m_statementBlock[0x60];  // +0x50..+0xaf (mbStatementBlock)
+
+    void* statementBlock() { return m_statementBlock; }
+    const void* statementBlock() const { return m_statementBlock; }
 };
 static_assert(sizeof(MbScript) == 0xb0, "MbScript must be 0xb0 bytes");
+static_assert(offsetof(MbScript, m_statementBlock) == 0x50, "MbScript::m_statementBlock offset");
 
 struct MbScriptManager {
     MbScript* m_scripts;       // +0x00

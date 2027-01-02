@@ -7,6 +7,7 @@
 #include "ui/list_window.hpp"
 #include "core/vm_opcodes.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -93,55 +94,99 @@ int32_t FindModScriptByName(const char* scriptName) {
     return -1;
 }
 
-bool CallModScriptPreservingState(int32_t scriptNo, int32_t param1, int32_t param2, int64_t* outReg0) {
-    if (!g_gameBase || scriptNo < 0) return false;
-    MbGame* game = GetGame();
-    if (!game) return false;
+struct ScopedModVmStateGuard::SavedState {
+    int64_t     regs[128];
+    int64_t     triggerParams[16];
+    int64_t     triggerResult;
+    uint8_t     scriptError;
+    int32_t     skipStatement;
+    std::string sregs[128];
+};
 
-    // Heap-allocate saved state to keep stack frame tiny (0 __chkstk).
-    struct SavedScriptState {
-        int64_t     regs[128];
-        int64_t     triggerParams[16];
-        int64_t     triggerResult;
-        uint8_t     scriptError;
-        int32_t     skipStatement;
-        std::string sregs[128];
-    };
-    auto saved = std::make_unique<SavedScriptState>();
+ScopedModVmStateGuard::ScopedModVmStateGuard() {
+    if (!g_gameBase) return;
 
-    auto* regsPtr    = GamePtr<int64_t*>(rva::g_registers);
-    auto* trigPtr    = GamePtr<int64_t*>(rva::g_triggerParams);
-    auto* trigRes    = GamePtr<int64_t*>(rva::g_triggerResult);
-    auto* scriptErr  = GamePtr<uint8_t*>(rva::g_scriptError);
-    auto* skipStmt   = GamePtr<int32_t*>(rva::g_skipStatement);
-    auto* sregsPtr   = GamePtr<RglString*>(rva::g_stringRegisters);
+    saved_ = std::make_unique<SavedState>();
+    auto* regsPtr   = GamePtr<int64_t*>(rva::g_registers);
+    auto* trigPtr   = GamePtr<int64_t*>(rva::g_triggerParams);
+    auto* trigRes   = GamePtr<int64_t*>(rva::g_triggerResult);
+    auto* scriptErr = GamePtr<uint8_t*>(rva::g_scriptError);
+    auto* skipStmt  = GamePtr<int32_t*>(rva::g_skipStatement);
+    auto* sregsPtr  = GamePtr<RglString*>(rva::g_stringRegisters);
 
-    std::memcpy(saved->regs, regsPtr, sizeof(saved->regs));
-    std::memcpy(saved->triggerParams, trigPtr, sizeof(saved->triggerParams));
-    saved->triggerResult = *trigRes;
-    saved->scriptError   = *scriptErr;
-    saved->skipStatement = *skipStmt;
+    std::memcpy(saved_->regs, regsPtr, sizeof(saved_->regs));
+    std::memcpy(saved_->triggerParams, trigPtr, sizeof(saved_->triggerParams));
+    saved_->triggerResult = *trigRes;
+    saved_->scriptError   = *scriptErr;
+    saved_->skipStatement = *skipStmt;
     for (int i = 0; i < 128; ++i) {
-        saved->sregs[i] = sregsPtr[i].c_str();
+        saved_->sregs[i] = sregsPtr[i].c_str();
     }
+    *scriptErr = 0;
+    *skipStmt  = 0;
+}
 
-    using ExecScriptFn = bool(*)(MbGame*, int32_t, int32_t, int32_t);
-    const bool ok = GamePtr<ExecScriptFn>(rva::mbGame_executeScript)(game, scriptNo, param1, param2);
-    if (outReg0) {
-        *outReg0 = regsPtr[0];
-    }
+ScopedModVmStateGuard::~ScopedModVmStateGuard() {
+    if (!saved_ || !g_gameBase) return;
 
-    std::memcpy(regsPtr, saved->regs, sizeof(saved->regs));
-    std::memcpy(trigPtr, saved->triggerParams, sizeof(saved->triggerParams));
-    *trigRes   = saved->triggerResult;
-    *scriptErr = saved->scriptError;
-    *skipStmt  = saved->skipStatement;
+    auto* regsPtr   = GamePtr<int64_t*>(rva::g_registers);
+    auto* trigPtr   = GamePtr<int64_t*>(rva::g_triggerParams);
+    auto* trigRes   = GamePtr<int64_t*>(rva::g_triggerResult);
+    auto* scriptErr = GamePtr<uint8_t*>(rva::g_scriptError);
+    auto* skipStmt  = GamePtr<int32_t*>(rva::g_skipStatement);
+    auto* sregsPtr  = GamePtr<RglString*>(rva::g_stringRegisters);
+
+    std::memcpy(regsPtr, saved_->regs, sizeof(saved_->regs));
+    std::memcpy(trigPtr, saved_->triggerParams, sizeof(saved_->triggerParams));
+    *trigRes   = saved_->triggerResult;
+    *scriptErr = saved_->scriptError;
+    *skipStmt  = saved_->skipStatement;
     using RglStrAssignCstrFn = RglString*(*)(RglString*, const char*);
     auto assignCstr = GamePtr<RglStrAssignCstrFn>(rva::rglString_assignCstr);
     for (int i = 0; i < 128; ++i) {
-        assignCstr(&sregsPtr[i], saved->sregs[i].c_str());
+        if (std::strcmp(sregsPtr[i].c_str(), saved_->sregs[i].c_str()) != 0) {
+            assignCstr(&sregsPtr[i], saved_->sregs[i].c_str());
+        }
+    }
+}
+
+bool CallModScriptPreservingState(int32_t scriptNo,
+                                  const int64_t* params,
+                                  int32_t numParams,
+                                  int64_t* outReg0) {
+    if (!g_gameBase || scriptNo < 0) return false;
+    if (!GetGame()) return false;
+    auto* sm = GamePtr<MbScriptManager*>(rva::g_scriptManager);
+    if (!sm || !sm->m_scripts || scriptNo >= sm->m_numScripts) return false;
+
+    constexpr int32_t kMaxScriptParams = 32;
+    int64_t localParams[kMaxScriptParams]{};
+    int32_t clampedNumParams = 0;
+    if (params && numParams > 0) {
+        clampedNumParams = std::min(numParams, kMaxScriptParams);
+        std::memcpy(localParams, params, static_cast<size_t>(clampedNumParams) * sizeof(int64_t));
+    }
+
+    ScopedModVmStateGuard vmGuard;
+    auto* regsPtr  = GamePtr<int64_t*>(rva::g_registers);
+
+    using ExecStmtBlockFn = bool(*)(void*, int32_t, int32_t, int32_t, int64_t*, void*);
+    const bool ok = GamePtr<ExecStmtBlockFn>(rva::mbStatementBlock_execute)(
+        sm->m_scripts[scriptNo].statementBlock(),
+        0x200000,
+        0,
+        clampedNumParams,
+        localParams,
+        nullptr);
+    if (outReg0) {
+        *outReg0 = regsPtr[0];
     }
     return ok;
+}
+
+bool CallModScriptPreservingState(int32_t scriptNo, int32_t param1, int32_t param2, int64_t* outReg0) {
+    const int64_t params[2] = { static_cast<int64_t>(param1), static_cast<int64_t>(param2) };
+    return CallModScriptPreservingState(scriptNo, params, 2, outReg0);
 }
 
 bool TakeOneFromDynSlot(int32_t troopNo, int32_t invIdx, MbItem& outItem) {
