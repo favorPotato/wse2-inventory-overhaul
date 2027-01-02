@@ -38,7 +38,16 @@ from _adapter.patch_scripts import ensure_handlers, patch_scripts
 from _adapter.patch_triggers import patch_simple_triggers, patch_triggers
 from _adapter.symbols import HEADER_OPS_PATH, MAIN_SNIPPET_PATH, MOD_LUA_DIR
 
-__all__ = ["PopTachengAdapter", "extract_generated_config"]
+__all__ = ["MOD_WSE2_INV_INI", "PopTachengAdapter", "extract_generated_config"]
+
+MOD_WSE2_INV_INI = (
+    "; Prophesy of Pendor + TaCheng WSE2 Inventory Overhaul configuration\r\n"
+    "use_list_inventory = 1\r\n"
+    "use_dynamic_inventory = 1\r\n"
+    "stack_consumables_by_unit = 1\r\n"
+    "can_stash_horses = 1\r\n"
+    "disable_inventory_speed_penalty = 2\r\n"
+)
 
 
 class PopTachengAdapter(PatchAdapter):
@@ -83,7 +92,10 @@ class PopTachengAdapter(PatchAdapter):
         # Run extractor against the baseline dir (ctx.mod_dir), never mutating source files.
         baseline_ctx = PatchContext(ctx.mod_dir, dry_run=True)
         cfg_src = render_lua_config(extract_generated_data(baseline_ctx, source_version=self.source_version))
-        return {"lua/wse2_inv_pop/config_generated.lua": cfg_src}
+        return {
+            "lua/wse2_inv_pop/config_generated.lua": cfg_src,
+            "wse2_inv.ini": MOD_WSE2_INV_INI,
+        }
 
     def _main_lua_block(self, _ctx: PatchContext) -> str:
         with open(MAIN_SNIPPET_PATH, encoding="utf-8") as fh:

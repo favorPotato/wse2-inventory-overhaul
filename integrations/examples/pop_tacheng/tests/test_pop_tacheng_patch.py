@@ -193,6 +193,22 @@ class PopTachengRealModTests(unittest.TestCase):
             self.assertGreater(post_ctx.quick_strings.count() - orig_qstrs, 0, "Should register handler names in quick_strings.txt")
             self.assertEqual(sha256_file(os.path.join(mod_dir, "module.ini")), orig_ini, "Must not modify module.ini")
 
+            # Verify <ModDir>/wse2_inv.ini was emitted with CRLF and all 5 module-integration switches.
+            mod_wse_ini = os.path.join(mod_dir, "wse2_inv.ini")
+            self.assertTrue(os.path.isfile(mod_wse_ini), "wse2_inv.ini must be generated in module directory")
+            with open(mod_wse_ini, "rb") as fh:
+                raw_mod_ini = fh.read()
+            self.assertIn(b"\r\n", raw_mod_ini)
+            text_mod_ini = raw_mod_ini.decode("utf-8")
+            for expected_line in (
+                "use_list_inventory = 1",
+                "use_dynamic_inventory = 1",
+                "stack_consumables_by_unit = 1",
+                "can_stash_horses = 1",
+                "disable_inventory_speed_penalty = 2",
+            ):
+                self.assertIn(expected_line, text_mod_ini)
+
             # Validate CNS spacing on all modified CSV entries we own.
             cns_menus = post_ctx.get_csv("languages/cns/game_menus.csv")
             for k in ("mno_wse_open_center_chest", "mno_wse_open_household_chest", "mno_wse_inv_town_bazaar"):

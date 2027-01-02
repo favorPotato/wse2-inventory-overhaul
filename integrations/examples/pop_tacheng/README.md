@@ -9,7 +9,7 @@
 2. **模组私有 Lua 层**（本目录 `lua/wse2_inv_pop/`）
    包含模组独有的符号映射与配置 (`config.lua`)、自动提取出的 `config_generated.lua`、三家工匠队列定义 (`queues_pop.lua`)、偷货兼容 hook (`steal_goods.lua`)、任务文本 handler (`init.lua`) 以及模组专属多语言词条 (`lang/{en,cns}/pop_tacheng.csv`)。
 3. **极薄闭源 `.txt` 挂接层**（本目录 `adapter.py` + `patch.py`）
-   不新增任何 `scripts.txt` 脚本、不新增任何 `strings.txt` 字符串、不向 `module.ini` 写入默认值、不写入 `troop_slot 3800..3899`。全部 `4013` handler 名称走 `quick_strings.txt` (`qstr`)，全部触发器、简单触发器、菜单项、对话与局部变量均通过 `patcher_core.wb_asm` 的 `find_unique_*` / `extract_unique_local` 唯一定位。
+   不新增任何 `scripts.txt` 脚本、不新增任何 `strings.txt` 字符串、不改动 `module.ini`、不写入 `troop_slot 3800..3899`。注入时自动在模组根目录生成独立的 `<ModDir>/wse2_inv.ini` 声明接入开关（还原时自动清理）；全部 `4013` handler 名称走 `quick_strings.txt` (`qstr`)，全部触发器、简单触发器、菜单项、对话与局部变量均通过 `patcher_core.wb_asm` 的 `find_unique_*` / `extract_unique_local` 唯一定位。
 
 ## 常用命令
 
