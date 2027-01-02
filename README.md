@@ -100,6 +100,14 @@ disable_inventory_speed_penalty = 0
 - **`Esc` unwind order**: Unfocus active text/numeric input -> cancel active drag -> close batch drawer -> close companion dropdown -> trigger `Cancel` (roll back all uncommitted changes and exit).
 - **`?` button (top-right)**: Hover for in-game shortcuts and battle rules.
 
+## Mod Integration
+
+Module integration follows a three-layer architecture that keeps engine code free of module-specific logic:
+
+1. **Engine Layer (`src/`)** — Mod-agnostic `XINPUT1_3.dll` plugin providing dynamic storage, the list inventory UI, `.sav.locks` persistence, VM opcodes `4000..4013`, the `_G.wse2_inv` Lua bridge, and optional engine-to-mod callbacks. See [docs/modding-api.md](docs/modding-api.md).
+2. **Shared Integration Layer ([`lua/wse2_inv/`](lua/wse2_inv/) & `integrations/`)** — Reusable Lua runtime modules and independent core locale CSVs under [`lua/wse2_inv/`](lua/wse2_inv/), paired with the open-source Module System checklist and closed-source `.txt` patching toolkit described in [integrations/README.md](integrations/README.md).
+3. **Module Adapter Layer** — Per-module configuration, IDs, callbacks, and private locale CSVs kept separate from the engine and shared Lua core (for either open-source Module System sources or compiled `.txt` modules).
+
 ## Building & Verification
 
 Requires `Python >= 3.10` and [`uv`](https://docs.astral.sh/uv/) (inline script dependencies install automatically; a system `zig` on `PATH` is used when available).
