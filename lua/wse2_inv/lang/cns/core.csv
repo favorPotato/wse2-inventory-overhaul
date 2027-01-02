@@ -1,0 +1,26 @@
+wse2_inv_status_carry|负 重 : {weight} / {capacity}
+wse2_inv_status_speed_pos|行 军 速 度 : +{delta}%
+wse2_inv_status_speed_neg|行 军 速 度 : {delta}%
+wse2_inv_status_speed_norm|行 军 速 度 : 正 常 
+wse2_inv_status_food_days|食 物 : {days} 天 
+wse2_inv_status_food_sub1|食 物 : < 1 天 
+wse2_inv_status_food_enough|食 物 : 充 足 
+wse2_inv_tip_carry_ok|负 重 : {weight} / {capacity}\n队 员  ({troops} 人 ): 运 力  +{troop_cap}\n驮 畜  ({pack_count} 头 ): 运 力  +{pack_cap}\n乘 骑 马  ({mount_count} 匹 ): 运 力  +{mount_cap}\n物 品 管 理 : 运 力  +{skl_flat}, 整 体  +{skl_pct_w}.{skl_pct_f}%
+wse2_inv_tip_carry_over|负 重 : {weight} / {capacity}\n队 员  ({troops} 人 ): 运 力  +{troop_cap}\n驮 畜  ({pack_count} 头 ): 运 力  +{pack_cap}\n乘 骑 马  ({mount_count} 匹 ): 运 力  +{mount_cap}\n物 品 管 理 : 运 力  +{skl_flat}, 整 体  +{skl_pct_w}.{skl_pct_f}%\n超 重 减 速 : -{ow_pct}%
+wse2_inv_tip_food_days|食 物 : {days} 天 \n总 量 : {total} 份 \n每 日 消 耗 : {daily} 份 \n种 类 : {variety} 种  (士 气  +{morale})
+wse2_inv_tip_food_sub1|食 物 : < 1 天 \n总 量 : {total} 份 \n每 日 消 耗 : {daily} 份 \n种 类 : {variety} 种  (士 气  +{morale})
+wse2_inv_tip_food_enough|食 物 : 充 足 \n总 量 : {total} 份 \n每 日 消 耗 : {daily} 份 \n种 类 : {variety} 种  (士 气  +{morale})
+wse2_inv_tip_march_ok|行 军 速 度 \n步 兵 乘 马 : {mounted_foot} 人  (+{foot_bonus}%)\n畜 群 : {total_horses} / {herd_limit}\n驮 畜 仅 加 运 力 , 乘 骑 马 加 速 步 兵 并 略 加 运 力 
+wse2_inv_tip_march_herd|行 军 速 度 \n步 兵 乘 马 : {mounted_foot} 人  (+{foot_bonus}%)\n畜 群 : {total_horses} / {herd_limit} (减 速  -{herd_pen}%)\n驮 畜 仅 加 运 力 , 乘 骑 马 加 速 步 兵 并 略 加 运 力 
+wse2_inv_pack_horse_tip|驮 畜 : 仅 提 供 高 额 运 力 
+wse2_inv_riding_horse_tip|乘 骑 马 : 加 速 步 兵 行 军 并 附 带 少 量 运 力 
+wse2_inv_bazaar_menu|进 入 城 镇 大 集 市 
+wse2_inv_bazaar_title|{town}大 集 市 
+wse2_inv_queue_eta_single|预 计 耗 时 : {item_days} 天 
+wse2_inv_queue_eta_cum|预 计 耗 时 : {item_days} 天  (排 队 累 计  {total_days} 天 )
+wse2_inv_queue_ineligible|不 符 合 当 前 队 列 处 理 条 件 
+wse2_inv_fief_chest_menu|打 开 领 地 储 物 箱 
+wse2_inv_household_chest_menu|打 开 家 族 储 物 箱 
+wse2_inv_household_chest_title|家 族 储 物 箱 
+wse2_inv_food_days_msg|你 的 食 物 大 约 还 能 维 持  {days} 天 .
+wse2_inv_skill_inv_mgmt_desc|每 点 增 加 全 队 运 力  (固 定 值  + 百 分 比 ), 主 角 与 未 负 伤 同 伴 均 可 生 效 . (领 袖 技 能 )

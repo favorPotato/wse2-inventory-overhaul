@@ -1,0 +1,26 @@
+wse2_inv_status_carry|Carry: {weight} / {capacity}
+wse2_inv_status_speed_pos|March Speed: +{delta}%
+wse2_inv_status_speed_neg|March Speed: {delta}%
+wse2_inv_status_speed_norm|March Speed: Normal
+wse2_inv_status_food_days|Food: {days} d
+wse2_inv_status_food_sub1|Food: < 1 d
+wse2_inv_status_food_enough|Food: Enough
+wse2_inv_tip_carry_ok|Carry: {weight} / {capacity}\nTroops ({troops}): +{troop_cap} capacity\nPack Animals ({pack_count}): +{pack_cap} capacity\nRiding Mounts ({mount_count}): +{mount_cap} capacity\nInv. Management: +{skl_flat} capacity, +{skl_pct_w}.{skl_pct_f}% overall
+wse2_inv_tip_carry_over|Carry: {weight} / {capacity}\nTroops ({troops}): +{troop_cap} capacity\nPack Animals ({pack_count}): +{pack_cap} capacity\nRiding Mounts ({mount_count}): +{mount_cap} capacity\nInv. Management: +{skl_flat} capacity, +{skl_pct_w}.{skl_pct_f}% overall\nOverweight Penalty: -{ow_pct}% speed
+wse2_inv_tip_food_days|Food: {days} d\nTotal: {total}\nDaily use: {daily}\nVariety: {variety} (Morale +{morale})
+wse2_inv_tip_food_sub1|Food: < 1 d\nTotal: {total}\nDaily use: {daily}\nVariety: {variety} (Morale +{morale})
+wse2_inv_tip_food_enough|Food: Enough\nTotal: {total}\nDaily use: {daily}\nVariety: {variety} (Morale +{morale})
+wse2_inv_tip_march_ok|March Speed\nMounted Footmen: {mounted_foot} (+{foot_bonus}%)\nHerd: {total_horses} / {herd_limit}\nPack animals add capacity only; riding mounts speed up footmen and add minor capacity
+wse2_inv_tip_march_herd|March Speed\nMounted Footmen: {mounted_foot} (+{foot_bonus}%)\nHerd: {total_horses} / {herd_limit} (Penalty -{herd_pen}%)\nPack animals add capacity only; riding mounts speed up footmen and add minor capacity
+wse2_inv_pack_horse_tip|Pack Animal: High carry capacity only
+wse2_inv_riding_horse_tip|Riding Mount: Boosts foot troop speed and adds minor carry capacity
+wse2_inv_bazaar_menu|Enter the town bazaar
+wse2_inv_bazaar_title|{town} Grand Bazaar
+wse2_inv_queue_eta_single|Est. time: {item_days} d
+wse2_inv_queue_eta_cum|Est. time: {item_days} d (Queue total: {total_days} d)
+wse2_inv_queue_ineligible|Not eligible for this queue
+wse2_inv_fief_chest_menu|Open fief chest
+wse2_inv_household_chest_menu|Open household chest
+wse2_inv_household_chest_title|Household Chest
+wse2_inv_food_days_msg|Your food will last for about {days} days.
+wse2_inv_skill_inv_mgmt_desc|Increases party carry capacity (flat + percentage) for every healthy hero in the party.

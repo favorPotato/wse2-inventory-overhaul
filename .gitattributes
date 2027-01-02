@@ -1,2 +1,3 @@
 * text=auto eol=lf
 languages/**/*.csv -text
+lua/**/*.csv -text
