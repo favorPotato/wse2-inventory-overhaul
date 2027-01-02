@@ -172,7 +172,9 @@ std::vector<CompareDeltaRow> ComputeCompareDeltas(const ItemCompareSpec& h,
         case kItemTypeBolts:
         case kItemTypeBullets:
             pushInt(CompareDeltaRow::StatKind::RangedDamage, h.thrustDamage, eq.thrustDamage);
-            pushInt(CompareDeltaRow::StatKind::MaxAmmo,      h.maxAmmo,      eq.maxAmmo);
+            if (h.maxAmmo > 0 && eq.maxAmmo > 0) {
+                pushInt(CompareDeltaRow::StatKind::MaxAmmo,  h.maxAmmo,      eq.maxAmmo);
+            }
             pushWeight();
             break;
 
@@ -190,7 +192,9 @@ std::vector<CompareDeltaRow> ComputeCompareDeltas(const ItemCompareSpec& h,
             pushInt(CompareDeltaRow::StatKind::ThrowDamage,  h.thrustDamage, eq.thrustDamage);
             pushInt(CompareDeltaRow::StatKind::SpeedRating,  h.speedRating,  eq.speedRating);
             pushInt(CompareDeltaRow::StatKind::MissileSpeed, h.missileSpeed, eq.missileSpeed);
-            pushInt(CompareDeltaRow::StatKind::MaxAmmo,      h.maxAmmo,      eq.maxAmmo);
+            if (eq.itemType == kItemTypeThrown && h.maxAmmo > 0 && eq.maxAmmo > 0) {
+                pushInt(CompareDeltaRow::StatKind::MaxAmmo,  h.maxAmmo,      eq.maxAmmo);
+            }
             pushWeight();
             break;
 

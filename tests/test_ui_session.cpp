@@ -578,6 +578,79 @@ int TestImprovedTachengComparison() {
         bulletsHover.itemId = 543; bulletsHover.maxAmmo = 30;
         const auto bulDeltas = ComputeCompareDeltas(bulletsHover, bulletsEq);
         CHECK(bulDeltas.size() == 1 && bulDeltas[0].kind == CompareDeltaRow::StatKind::MaxAmmo && bulDeltas[0].intDelta == 10);
+
+        // Fix 1: Cross-subtype ranged weapons and zero-maxAmmo arrows suppress bogus MaxAmmo delta
+        auto hasKind = [](const std::vector<CompareDeltaRow>& rows, CompareDeltaRow::StatKind kind) {
+            for (const auto& r : rows) {
+                if (r.kind == kind) return true;
+            }
+            return false;
+        };
+
+        ItemCompareSpec jaridHover{};
+        jaridHover.itemId = 550; jaridHover.itemType = kItemTypeThrown;
+        jaridHover.thrustDamage = 40; jaridHover.speedRating = 95; jaridHover.missileSpeed = 30;
+        jaridHover.maxAmmo = 5; jaridHover.weight = 4.5f;
+
+        struct CrossLauncherCase {
+            uint8_t itemType;
+            int32_t maxAmmo;
+        };
+        const CrossLauncherCase kCrossLaunchers[] = {
+            { kItemTypeBow,      0 },
+            { kItemTypeCrossbow, 1 },
+            { kItemTypeMusket,   1 },
+        };
+        for (const auto& tc : kCrossLaunchers) {
+            ItemCompareSpec eqLauncher{};
+            eqLauncher.itemId = 551; eqLauncher.itemType = tc.itemType;
+            eqLauncher.thrustDamage = 25; eqLauncher.speedRating = 80; eqLauncher.missileSpeed = 55;
+            eqLauncher.maxAmmo = tc.maxAmmo; eqLauncher.weight = 2.0f;
+
+            const auto crossDeltas = ComputeCompareDeltas(jaridHover, eqLauncher);
+            CHECK(!hasKind(crossDeltas, CompareDeltaRow::StatKind::MaxAmmo));
+            CHECK(crossDeltas.size() == 4);
+            CHECK(crossDeltas[0].kind == CompareDeltaRow::StatKind::ThrowDamage);
+            CHECK(crossDeltas[1].kind == CompareDeltaRow::StatKind::SpeedRating);
+            CHECK(crossDeltas[2].kind == CompareDeltaRow::StatKind::MissileSpeed);
+            CHECK(crossDeltas[3].kind == CompareDeltaRow::StatKind::Weight);
+        }
+
+        // Thrown vs Thrown with maxAmmo == 0 omits MaxAmmo; Thrown vs Thrown with maxAmmo > 0 emits MaxAmmo
+        {
+            ItemCompareSpec eqThrownZero = jaridHover;
+            eqThrownZero.itemId = 552; eqThrownZero.maxAmmo = 0; eqThrownZero.thrustDamage = 30;
+            const auto zeroThrown = ComputeCompareDeltas(jaridHover, eqThrownZero);
+            CHECK(!hasKind(zeroThrown, CompareDeltaRow::StatKind::MaxAmmo));
+            CHECK(zeroThrown.size() == 1 && zeroThrown[0].kind == CompareDeltaRow::StatKind::ThrowDamage);
+
+            ItemCompareSpec eqThrownPos = jaridHover;
+            eqThrownPos.itemId = 553; eqThrownPos.maxAmmo = 3; eqThrownPos.thrustDamage = 35;
+            const auto posThrown = ComputeCompareDeltas(jaridHover, eqThrownPos);
+            CHECK(hasKind(posThrown, CompareDeltaRow::StatKind::MaxAmmo));
+            CHECK(posThrown.size() == 2 && posThrown[1].intDelta == 2);
+        }
+
+        // Arrows with maxAmmo == 0 on either side omit MaxAmmo while preserving RangedDamage & Weight
+        {
+            ItemCompareSpec arrEq{};
+            arrEq.itemId = 554; arrEq.itemType = kItemTypeArrows;
+            arrEq.thrustDamage = 4; arrEq.maxAmmo = 24; arrEq.weight = 3.0f;
+            ItemCompareSpec arrHoverZero = arrEq;
+            arrHoverZero.itemId = 555; arrHoverZero.thrustDamage = 8; arrHoverZero.maxAmmo = 0; arrHoverZero.weight = 2.5f;
+
+            const auto arrD1 = ComputeCompareDeltas(arrHoverZero, arrEq);
+            CHECK(!hasKind(arrD1, CompareDeltaRow::StatKind::MaxAmmo));
+            CHECK(arrD1.size() == 2);
+            CHECK(arrD1[0].kind == CompareDeltaRow::StatKind::RangedDamage && arrD1[0].intDelta == 4);
+            CHECK(arrD1[1].kind == CompareDeltaRow::StatKind::Weight);
+
+            const auto arrD2 = ComputeCompareDeltas(arrEq, arrHoverZero);
+            CHECK(!hasKind(arrD2, CompareDeltaRow::StatKind::MaxAmmo));
+            CHECK(arrD2.size() == 2);
+            CHECK(arrD2[0].kind == CompareDeltaRow::StatKind::RangedDamage && arrD2[0].intDelta == -4);
+            CHECK(arrD2[1].kind == CompareDeltaRow::StatKind::Weight);
+        }
     }
 
     ++g_passed;
